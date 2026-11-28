@@ -6,7 +6,7 @@
 \section{The Landau--Vishkin Algorithm}
 \label{sec:landau-vishkin}
 
-In the previous chapter we solved \emph{$k$-approximate matching} via dynamic
+In the previous section we solved \emph{$k$-approximate matching} via dynamic
 programming: given a pattern $P$ of length $n$ and a text $T$ of length $m$,
 we can find every ending position in $T$ where $P$ occurs with at most $k$
 Levenshtein errors in $\Oh{nm}$ time.  For DNA-scale inputs $m$ is in the
@@ -41,7 +41,8 @@ fit together beautifully:
   \item A way to slide down a diagonal as fast as possible --- i.e., to skip
         a run of matching characters in $\Oh{1}$.  This is exactly the
         \emph{Longest Common Extension} (LCE) query, which the suffix tree
-        and the LCA machinery of Chapter 3 answer in constant time.
+        and the LCA preprocessing introduced later in \Cref{sec:lca-motivation}
+        answer in constant time.
 \end{enumerate}
 
 The rest of this section unpacks both ingredients and then shows how they
@@ -115,17 +116,19 @@ from $(i,j)$ to $(i+1, j+1)$ --- corresponds to consuming one character of $P$
 and one character of $T$ simultaneously.  If those characters match, that step
 costs zero errors.  A whole run of matches is a free glide along the diagonal.
 
-The three non-diagonal moves cost exactly one error each:
+A diagonal mismatch, a horizontal move, and a vertical move each cost one error:
 
 \begin{center}
-\begin{tabular}{lll}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
   \toprule
   \textbf{Move in the table} & \textbf{Diagonal change} & \textbf{Cost} \\
   \midrule
   $(i,j) \to (i+1, j+1)$ with $P[i+1]{=}T[j+1]$ & same diagonal & $0$ (match) \\
   $(i,j) \to (i+1, j+1)$ with $P[i+1]{\neq}T[j+1]$ & same diagonal & $1$ (sub.) \\
-  $(i,j) \to (i, j+1)$ & $d \to d{+}1$ & $1$ (insertion in $P$) \\
-  $(i,j) \to (i+1, j)$ & $d \to d{-}1$ & $1$ (deletion from $P$) \\
+  $(i,j) \to (i, j+1)$ & $d \to d{+}1$ & $1$ (insert) \\
+  $(i,j) \to (i+1, j)$ & $d \to d{-}1$ & $1$ (delete) \\
   \bottomrule
 \end{tabular}
 \end{center}
@@ -302,13 +305,13 @@ $S_1$ and every suffix of $S_2$ corresponds to a leaf; the end markers guarantee
 a one-to-one correspondence between suffixes and leaves.
 
 \textbf{Step 2 --- LCE is a depth query.}  The suffix of $S_1$ starting at
-position $i$ is leaf $\ell_i$ (depth along the path labels).  The suffix of
+position $i$ is represented by leaf $\ell_i$.  The suffix of
 $S_2$ starting at position $j$ is leaf $\ell_{|S_1|+1+j}$.  The longest common
 extension of these two suffixes is the length of their longest common prefix,
 which is the \emph{string depth of their LCA}:
 \[
-  \mathrm{LCE}(S_1, S_2, i, j) \;=\;
-  \mathrm{string\_depth}\bigl(\mathrm{lca}_{\mathrm{ST}(S)}(\ell_i, \ell_{|S_1|+1+j})\bigr).
+  \mathrm{LCE}(S_1,S_2,i,j)=\mathrm{string\_depth}(v),
+  \qquad v=\mathrm{lca}(\ell_i,\ell_{|S_1|+1+j}).
 \]
 
 \begin{center}
@@ -323,7 +326,7 @@ which is the \emph{string depth of their LCA}:
   \node[nd] (a) at (1.5,-1.3) {};
   \node[nd] (b) at (4.5,-1.3) {};
   \node[lf] (li) at (0.5,-2.6) {$\ell_i$};
-  \node[lf] (l2) at (2.5,-2.6) {$\ell_{j}$};
+  \node[lf] (l2) at (2.5,-2.6) {$\ell_{|S_1|+1+j}$};
   \node[nd] at (4.0,-2.6) {};
   \node[nd] at (5.0,-2.6) {};
   \draw[eg] (r) -- (a); \draw[eg] (r) -- (b);
@@ -342,15 +345,16 @@ available linearly:
 \begin{itemize}[nosep]
   \item The generalized suffix tree is built in $\Oh{|S_1|+|S_2|}$ using
         Ukkonen (or McCreight).
-  \item The Harel--Tarjan LCA preprocessing (Chapter 3) takes $\Oh{n}$ and
+  \item The Harel--Tarjan LCA preprocessing (\Cref{thm:harel-tarjan}) takes $\Oh{n}$ and
         answers every subsequent LCA query in $\Oh{1}$.
 \end{itemize}
 String depth can be attached to every internal node during the traversal, so
 the depth lookup is also $\Oh{1}$.
 
 \paragraph{Bottom line.}  After $\Oh{n+m}$ preprocessing, any LCE query in $P$
-and $T$ is answered in $\Oh{1}$.  This is the reason Chapter 3 came before
-this one.
+and $T$ is answered in $\Oh{1}$.  For now we use the LCA result as a
+subroutine.  Its query algorithm and computational model are developed
+in \Cref{sec:lca-algorithm,sec:bit-operations}.
 
 \medskip
 

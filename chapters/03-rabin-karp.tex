@@ -36,7 +36,7 @@ preprocessing step (Figure~\ref{fig:rk-char-to-digit}).
     C/.style={cell, fill=blue!6},
     N/.style={cell, fill=teal!10, text=teal!70!black},
 ]
-\def\cw{1.05}
+\def\cw{0.9}
 
 % ── S row ─────────────────────────────────────────────────
 \node[font=\small\sffamily\bfseries, text=gray!60, anchor=east]
@@ -53,11 +53,6 @@ preprocessing step (Figure~\ref{fig:rk-char-to-digit}).
 \foreach \i/\c in {1/1, 2/0, 3/3, 4/2, 5/2, 6/0, 7/1, 8/2, 9/3, 10/1}
   \node[N] (N\i) at ({\i*\cw}, -2) {\c};
 
-% ── alphabet labels ──────────────────────────────────────
-\node[font=\small\sffamily, text=gray!50, anchor=west]
-  at ({11.2*\cw}, 0) {$\Sigma = \{\texttt{a,b,c,d}\}$};
-\node[font=\small\sffamily, text=gray!50, anchor=west]
-  at ({11.2*\cw}, -2) {$\Sigma' = \{0,1,2,3\}$};
 \end{tikzpicture}
 \caption{%
   Mapping a string $S$ over $\Sigma = \{\texttt{a,b,c,d}\}$ to a

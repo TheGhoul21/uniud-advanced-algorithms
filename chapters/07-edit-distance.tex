@@ -422,19 +422,23 @@ This is the table we need to fill.  The entries we want are $A(|\sigma_1|,
 \subsubsection{Recurrence}
 
 The recurrence for $A(i, j)$ follows directly from the four cases of the
-recursive algorithm:
+recursive algorithm.  Write
+\[
+  M(i,j)=\min\{A(i-1,j-1),\ A(i-1,j),\ A(i,j-1)\}.
+\]
+Then
 \begin{equation}
 \label{eq:dp-recurrence}
   A(i, j) = \begin{cases}
     j & \text{if } i = 0 \\
     i & \text{if } j = 0 \\
-    A(i-1, j-1) & \text{if } \sigma_1[i] = \sigma_2[j] \quad \text{(match)} \\
-    \min\bigl\{A(i-1,j-1)+1,\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}
+    A(i-1, j-1) & \text{if } \sigma_1[i] = \sigma_2[j] \\
+    1+M(i,j)
       & \text{otherwise}
   \end{cases}
 \end{equation}
 
-The three terms in the \texttt{min} correspond to:
+The three predecessors in $M(i,j)$ give the following costs after adding $1$:
 \begin{itemize}[nosep]
   \item $A(i-1, j-1) + 1$: substitute $\sigma_1[i]$ for $\sigma_2[j]$
   \item $A(i-1, j)   + 1$: delete $\sigma_1[i]$ (insert in the other direction)
@@ -503,7 +507,7 @@ per cell.
     \eIf{$\sigma_1[i] = \sigma_2[j]$}{
       $A(i,j) \leftarrow \min\bigl\{A(i-1,j-1),\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}$\;
     }{
-      $A(i,j) \leftarrow \min\bigl\{A(i-1,j-1)+1,\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}$\;
+      $A(i,j) \leftarrow 1+M(i,j)$\;
     }
   }
 }
@@ -552,25 +556,27 @@ The answer is $A(9,9) = 4 = d_L(\sigma_1, \sigma_2)$.
 
 To \emph{recover} the alignment, trace back from $A(9,9)$ to $A(0,0)$: at each
 cell, determine which of the three predecessors (diagonal, up, left) was chosen,
-and record the corresponding operation.  Reading the path produces the edit
-string $\eta = \mathtt{imsmmsdmmm}$.
+and record the corresponding operation.
 
 The traceback follows the path from $A(9,9)$ back to $A(0,0)$ by always
 stepping to the predecessor that explains the current value.  One optimal
 path (verify it yourself using the table above) visits:
 
 \[
-  (0,0) \xrightarrow{\text{i}}
+\begin{aligned}
+  &(0,0) \xrightarrow{\text{i}}
   (1,0) \xrightarrow{\text{m}}
   (2,1) \xrightarrow{\text{s}}
   (3,2) \xrightarrow{\text{m}}
   (4,3) \xrightarrow{\text{m}}
-  (5,4) \xrightarrow{\text{d}}
+  (5,4) \\
+  &(5,4) \xrightarrow{\text{d}}
   (5,5) \xrightarrow{\text{s}}
   (6,6) \xrightarrow{\text{m}}
   (7,7) \xrightarrow{\text{m}}
   (8,8) \xrightarrow{\text{m}}
   (9,9)
+\end{aligned}
 \]
 
 Reading the labels gives $\eta = \mathtt{imsmm\,d\,smmm}$, cost $= 4$.

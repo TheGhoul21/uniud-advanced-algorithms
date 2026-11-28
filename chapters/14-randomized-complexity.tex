@@ -79,9 +79,8 @@ x\notin L &\Rightarrow \Pr[M(x)=\textsc{accept}] = 0.
 \end{definition}
 
 An $\mathbf{RP}$ algorithm can fail only by rejecting a yes-instance.  It
-never accepts a no-instance.  This is exactly the one-sided Monte Carlo
-pattern we saw in Karger's algorithm when the output is certified, and will
-see again for randomized 2-SAT in \Cref{sec:rand-2sat}.
+never accepts a no-instance.  Randomized 2-SAT in \Cref{sec:rand-2sat} has this form: an accepting
+run has found a satisfying assignment.
 
 \begin{definition}[$\mathbf{coRP}$]
 \label{def:corp}
@@ -94,7 +93,7 @@ $1/2$.
 \paragraph{Amplification.}
 For $\mathbf{RP}$, independent repetition is immediate.  Run the algorithm
 $k$ times and accept if at least one run accepts.  On no-instances the answer
-is still always reject.  On yes-instances the failure probability becomes
+is still always reject.  On yes-instances the failure probability is at most
 \[
   \left(\frac12\right)^k.
 \]
@@ -130,6 +129,55 @@ is correct.
 \aside{RandQS is Las Vegas in the algorithmic sense: it always sorts
 correctly and its running time is random.  The class $\mathbf{ZPP}$ is the
 decision-problem version of that idea.}
+
+
+% ================================================================
+\subsection{An arbitrarily small bias: PP}
+\label{sub:pp-class}
+% ================================================================
+
+Suppose the probability of acceptance is $1/2+2^{-n}$ on yes-instances
+and $1/2-2^{-n}$ on no-instances of length $n$.  The sign of the bias
+tells us which answer is correct.  For large $n$, a short sequence of
+runs looks almost like a sequence of fair coin tosses.
+
+\begin{definition}[$\mathbf{PP}$]
+\label{def:pp}
+A language $L$ is in $\mathbf{PP}$ if a randomized polynomial-time
+algorithm $M$ satisfies
+\[
+  x\in L \iff \Pr[M(x)=\textsc{accept}]>\tfrac12.
+\]
+Here polynomial time bounds every run.
+\end{definition}
+
+Think of the equally likely random bit strings as votes.  A strict
+majority of accepting votes makes the input a yes-instance.  A tie
+counts as rejection.  We can also require a strict minority on
+no-instances, as in the lecture: if $r$ random bits are used, reject
+before running $M$ with probability $2^{-(r+1)}$.  This lowers ties
+below $1/2$ while preserving every strict majority, whose gap is at
+least $2^{-r}$.
+
+\begin{exercise}[An exponentially small majority]
+\label{ex:pp-small-gap}
+Suppose one run gives the correct answer with probability $1/2+2^{-n}$
+on both kinds of input.  Show that a polynomial number of independent
+repetitions followed by majority vote cannot guarantee error below
+$1/4$ for all sufficiently large $n$.  Use an odd number of runs to
+avoid ties.
+\end{exercise}
+
+\begin{formaldetails}[Compare with fair coins]
+For each of the $k$ runs, draw a uniform number $U$ in $[0,1]$.  Count
+a success when $U\le 1/2+2^{-n}$.  Using the same draws, count a fair
+success when $U\le 1/2$.  The counts can differ only if a draw lies
+in $(1/2,1/2+2^{-n}]$, an event of probability at most $k2^{-n}$ by
+the union bound.  The fair majority succeeds with probability $1/2$
+by symmetry.  Hence the biased majority succeeds with probability at
+most $1/2+k2^{-n}$.  Reaching $3/4$ requires $k\ge 2^{n-2}$, which
+eventually exceeds every polynomial in $n$.
+\end{formaldetails}
 
 
 % ================================================================
@@ -171,13 +219,14 @@ So $k=\Oh{\log(1/\delta)}$ repetitions reduce the error to at most $\delta$.
 independent trials, the fraction of successful runs concentrates around its
 mean.  If the mean is separated from $1/2$, majority vote becomes reliable.}
 
-\begin{remark}
-\label{rem:weak-two-sided-error}
-If an algorithm is correct with probability only $1/2+\varepsilon(n)$, the
-size of the gap matters.  A constant gap amplifies with polynomially many
-trials.  An exponentially small gap may require exponentially many trials and
-does not give a useful polynomial-time class.
-\end{remark}
+In the lecture, the bounds are $3/4$ and $1/4$.  They define the same
+class by majority amplification.  Every BPP algorithm also meets the
+PP criterion.  More generally, an advantage of at least $\varepsilon$
+above $1/2$ gives a majority-error bound $e^{-2k\varepsilon^2}$ by
+Hoeffding's inequality.  An inverse-polynomial advantage thus suffices
+for polynomial-time amplification.  Exercise~\ref{ex:pp-small-gap} shows why
+an exponentially small advantage is a different situation for
+repetition.
 
 
 % ================================================================
@@ -198,8 +247,39 @@ $\Pr[Y_i=1]=\Pr[Y_i=-1]=1/2$.  Then
   \qquad
   \mathbb{E}[X_m^2]=m.
 \]
-The expected position is still the lamp post, but the typical distance from
-it is on the order of $\sqrt{m}$.
+The expected position is still the lamp post, and the root-mean-square
+distance from it is $\sqrt{m}$.
+
+The same calculation works on the square grid sketched in the lecture.
+At each step choose uniformly among the four unit moves.  In the sample
+path in \Cref{fig:grid-walk}, the eight steps end two squares to the
+right and two above the lamp post.  The straight-line displacement is
+$\sqrt{8}$, while the path itself has length $8$.
+
+% Adapted from the lamp-post and grid sketches on manuscript PDF pp. 51--52.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.65cm,y=0.65cm,font=\small\sffamily]
+  \draw[step=1,gray!33] (-2,-1) grid (4,4);
+  \draw[accent,very thick,-{Latex[length=4pt]}]
+    (0,0)--(1,0)--(1,-1)--(2,-1)--(3,-1)--(3,0)--(3,1)--(3,2)--(2,2);
+  \draw[violet!75!black,thick,dashed,-{Latex[length=4pt]}]
+    (0,0)--(2,2) node[pos=.61,above left] {$R$};
+  \fill[accent] (0,0) circle[radius=2pt];
+  \fill[accent] (2,2) circle[radius=2pt];
+  \node[below left] at (0,0) {lamp post};
+  \node[above] at (2,2) {endpoint};
+\end{tikzpicture}
+\caption{One walk on a square grid. The green path traces eight unit
+  steps and the dashed violet arrow measures displacement from the start.}
+\label{fig:grid-walk}
+\end{figure}
+
+Write $Y_i$ for the vector of step $i$.  Since $\mathbb E[Y_i]=0$ and
+different steps are independent, the cross terms have zero expectation.
+Each step contributes $\mathbb E[\|Y_i\|^2]=1$, so
+$\mathbb E[R_m^2]=\mathbb E[\|\sum_{i=1}^mY_i\|^2]=m$.  The
+root-mean-square displacement is again $\sqrt m$.
 
 This is the recurring theme of randomized algorithms: we may not predict the
 specific trajectory, but we can often predict enough about its distribution
