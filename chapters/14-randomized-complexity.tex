@@ -136,10 +136,12 @@ decision-problem version of that idea.}
 \label{sub:pp-class}
 % ================================================================
 
-Suppose the probability of acceptance is $1/2+2^{-n}$ on yes-instances
-and $1/2-2^{-n}$ on no-instances of length $n$.  The sign of the bias
-tells us which answer is correct.  For large $n$, a short sequence of
-runs looks almost like a sequence of fair coin tosses.
+Fix an input $x$ and imagine that the algorithm uses exactly three
+random bits.  With $x$ fixed, these bits are the only source of
+variation.  We can list the eight equally likely bit strings and
+record what the algorithm does on each.  If five strings lead to
+acceptance, the acceptance probability is $5/8$.  If only three do,
+it is $3/8$.  Comparing the count with four gives us a decision rule.
 
 \begin{definition}[$\mathbf{PP}$]
 \label{def:pp}
@@ -151,13 +153,34 @@ algorithm $M$ satisfies
 Here polynomial time bounds every run.
 \end{definition}
 
-Think of the equally likely random bit strings as votes.  A strict
-majority of accepting votes makes the input a yes-instance.  A tie
-counts as rejection.  We can also require a strict minority on
-no-instances, as in the lecture: if $r$ random bits are used, reject
-before running $M$ with probability $2^{-(r+1)}$.  This lowers ties
-below $1/2$ while preserving every strict majority, whose gap is at
-least $2^{-r}$.
+In the eight-outcome example, the rule accepts when five outcomes
+say yes and rejects when three say yes.  If four say yes, the tie
+also counts as rejection.  In general, with $r$ random bits, we can
+think of the $2^r$ outcomes as votes.  One run reads one vote.  The
+definition of PP concerns the majority over all possible votes.
+
+\aside{The lecture uses a strict minority on no-instances.  If $M$
+uses $r$ random bits, reject in advance with probability
+$2^{-(r+1)}$.  This moves ties below $1/2$.  A strict majority
+survives because its original gap is at least $2^{-r}$ and the
+change is at most $2^{-(r+1)}$.}
+
+\begin{example}[One outcome tips the balance]
+\label{ex:pp-counting-votes}
+Take the same counting rule with $20$ random bits.  On a yes-instance,
+suppose $2^{19}+1$ bit strings lead to acceptance.  On a no-instance,
+suppose $2^{19}-1$ do.  One run is correct with probability
+$1/2+2^{-20}$ in either case.  The full count gives a definite answer,
+yet a run samples just one of the $2^{20}$ possible strings.  What
+happens if we draw a thousand samples and go with the majority?
+\end{example}
+
+The proof below compares the biased votes with fair votes generated
+from the same random draws.  Think of a dart thrown at the unit
+interval.  Moving the success threshold from $1/2$ to $1/2+2^{-20}$
+changes the outcome only if the dart lands in the narrow strip
+between the two marks.  Unless some draw hits that strip, both
+sequences give exactly the same majority answer.
 
 \begin{exercise}[An exponentially small majority]
 \label{ex:pp-small-gap}
@@ -178,6 +201,14 @@ by symmetry.  Hence the biased majority succeeds with probability at
 most $1/2+k2^{-n}$.  Reaching $3/4$ requires $k\ge 2^{n-2}$, which
 eventually exceeds every polynomial in $n$.
 \end{formaldetails}
+
+Back in Example~\ref{ex:pp-counting-votes}, take $k=1001$ to avoid ties.
+Even with that many runs, the bound puts the success probability
+below $0.501$.  This is a bound on what repetition and majority can
+extract from these particular runs.  To get a more useful guarantee
+from the same amplification rule, we need a larger bias at the
+outset.
+
 
 
 % ================================================================
@@ -203,6 +234,20 @@ x\notin L &\Rightarrow \Pr[M(x)=\textsc{accept}] \le \frac13.
 The constants $2/3$ and $1/3$ are conventional.  What matters is the
 \emph{gap}: correct outcomes have probability bounded away from $1/2$ by a
 constant.
+
+For comparison, suppose a single run is correct with probability
+$3/4$ on every input.  With three independent runs, we need two or
+three correct answers.  There are three ways to get exactly two
+right, according to which run fails.  The probability of a correct
+majority is therefore
+\[
+  3\left(\frac34\right)^2\frac14
+  +\left(\frac34\right)^3
+  =\frac{27}{32}.
+\]
+Three runs raise the success probability from $0.75$ to about $0.84$.
+The same majority rule is useful here because correctness already
+has a substantial advantage on each run.
 
 \paragraph{Majority amplification.}
 Run $M$ independently $k$ times and return the majority answer.  If
