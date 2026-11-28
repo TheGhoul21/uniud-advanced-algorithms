@@ -1,0 +1,221 @@
+---
+title: "Randomized Algorithms"
+subtitle: "Interactive visualizations for Chapter 11 of the Advanced Algorithms notes"
+engine: knitr
+format:
+  live-html:
+    toc: true
+    toc-depth: 2
+    pyodide:
+      packages:
+        - matplotlib
+        - numpy
+      cell-options:
+        autorun: true
+        edit: false
+        echo: false
+---
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import numpy as np
+import random
+
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 12,
+    "figure.facecolor": "#fafafa",
+    "figure.dpi": 120,
+    "savefig.dpi": 120,
+})
+
+COLORS = {
+    "good_pivot": "#4CAF50",
+    "bad_pivot": "#F44336",
+    "medium_pivot": "#FFC107",
+    "random_choice": "#90CAF9",
+    "default": "#E0E0E0",
+}
+
+
+def quicksort_trace(arr, pivot_strategy="random", max_steps=1000):
+    """Trace quicksort with different pivot selection strategies."""
+    steps = []
+    comparisons = [0]
+
+    def qs(lo, hi, depth=0):
+        if len(steps) >= max_steps or lo >= hi:
+            return
+
+        if pivot_strategy == "first":
+            pi = lo
+        elif pivot_strategy == "last":
+            pi = hi - 1
+        elif pivot_strategy == "median3":
+            mid = (lo + hi - 1) // 2
+            if arr[lo] > arr[mid]:
+                arr[lo], arr[mid] = arr[mid], arr[lo]
+            if arr[mid] > arr[hi - 1]:
+                arr[mid], arr[hi - 1] = arr[hi - 1], arr[mid]
+            pi = mid
+        else:  # random
+            pi = random.randint(lo, hi - 1)
+
+        pivot_val = arr[pi]
+        arr[pi], arr[hi - 1] = arr[hi - 1], arr[pi]
+
+        i = lo
+        for j in range(lo, hi - 1):
+            comparisons[0] += 1
+            if arr[j] < pivot_val:
+                arr[i], arr[j] = arr[j], arr[i]
+                i += 1
+
+        arr[i], arr[hi - 1] = arr[hi - 1], arr[i]
+        pi = i
+
+        steps.append({
+            "arr": list(arr),
+            "lo": lo, "hi": hi, "pi": pi,
+            "depth": depth,
+            "comparisons": comparisons[0],
+            "pivot_strategy": pivot_strategy,
+        })
+
+        qs(lo, pi, depth + 1)
+        qs(pi + 1, hi, depth + 1)
+
+    qs(0, len(arr))
+    return steps, comparisons[0]
+
+
+def draw_comparison_trace(arr_size):
+    """Compare quicksort with different pivot strategies."""
+    strategies = ["first", "random", "random", "random"]
+    comps_list = []
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+
+    for idx, strategy in enumerate(strategies):
+        arr = list(range(1, arr_size + 1))
+        random.shuffle(arr)
+        steps, total_comps = quicksort_trace(arr, pivot_strategy=strategy, max_steps=500)
+        comps_list.append(total_comps)
+
+        if strategy == "first":
+            color = COLORS["bad_pivot"]
+            label = f"First pivot: {total_comps} comparisons"
+        else:
+            color = COLORS["random_choice"]
+            label = f"Random pivot {idx}: {total_comps} comparisons"
+
+        ax.bar(idx, total_comps, color=color, edgecolor="#555", linewidth=1.5, alpha=0.8)
+        ax.text(idx, total_comps + 5, label, ha="center", va="bottom",
+               fontsize=9, fontweight="bold")
+
+    avg_random = np.mean(comps_list[1:])
+    ax.axhline(y=avg_random, color=COLORS["random_choice"], linestyle="--",
+               linewidth=2, label=f"Average random: {avg_random:.0f}")
+    ax.axhline(y=comps_list[0], color=COLORS["bad_pivot"], linestyle="--",
+               linewidth=2, label=f"Fixed first: {comps_list[0]}")
+
+    ax.set_ylabel("Total Comparisons", fontsize=10)
+    ax.set_xticks(range(len(strategies)))
+    ax.set_xticklabels(strategies, fontsize=9)
+    ax.legend(fontsize=9, loc="upper left")
+    ax.set_title(
+        f"Quicksort Pivot Selection: {arr_size} random elements",
+        fontsize=12, fontweight="bold", pad=10
+    )
+
+    plt.tight_layout()
+    plt.show()
+
+
+def draw_distribution(arr_size, num_runs=20):
+    """Show distribution of comparisons over multiple runs."""
+    random_comps = []
+    first_comps = []
+
+    for _ in range(num_runs):
+        arr = list(range(1, arr_size + 1))
+        random.shuffle(arr)
+        _, comps = quicksort_trace(arr, pivot_strategy="random", max_steps=1000)
+        random_comps.append(comps)
+
+        arr = list(range(1, arr_size + 1))
+        random.shuffle(arr)
+        _, comps = quicksort_trace(arr, pivot_strategy="first", max_steps=1000)
+        first_comps.append(comps)
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+    ax = axes[0]
+    ax.hist(random_comps, bins=max(3, num_runs//3), color=COLORS["random_choice"],
+           edgecolor="#555", alpha=0.7)
+    ax.axvline(x=np.mean(random_comps), color="#000", linestyle="--",
+              linewidth=2, label=f"Mean: {np.mean(random_comps):.0f}")
+    ax.set_xlabel("Comparisons", fontsize=10)
+    ax.set_ylabel("Frequency", fontsize=10)
+    ax.set_title(f"Random Pivot ({num_runs} runs)", fontsize=11, fontweight="bold")
+    ax.legend(fontsize=9)
+
+    ax = axes[1]
+    ax.hist(first_comps, bins=max(3, num_runs//3), color=COLORS["bad_pivot"],
+           edgecolor="#555", alpha=0.7)
+    ax.axvline(x=np.mean(first_comps), color="#000", linestyle="--",
+              linewidth=2, label=f"Mean: {np.mean(first_comps):.0f}")
+    ax.set_xlabel("Comparisons", fontsize=10)
+    ax.set_ylabel("Frequency", fontsize=10)
+    ax.set_title(f"First Pivot ({num_runs} runs)", fontsize=11, fontweight="bold")
+    ax.legend(fontsize=9)
+
+    fig.suptitle(
+        f"Distribution of comparisons: array size {arr_size}\n" +
+        f"Random has low variance, First pivot is deterministic",
+        fontsize=11, fontweight="bold", y=1.02
+    )
+
+    plt.tight_layout()
+    plt.show()
+```
+
+## Quicksort with Fixed vs. Random Pivots
+
+**Deterministic quicksort** can be slow if the pivot is poorly chosen (e.g., always first element on sorted input). For example, if you consistently pick the first element as the pivot in a nearly-sorted array, each partition step removes only one element, leading to $O(n^2)$ time.
+
+**Randomized quicksort** chooses pivots randomly, guaranteeing $O(n \log n)$ **expected** time with high probability — independent of input structure. The randomness eliminates the adversarial input problem.
+
+```{ojs}
+//| echo: false
+viewof arr_size_intro = Inputs.range([4, 15], {step: 1, value: 8, label: "Array size:"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [arr_size_intro]
+
+draw_comparison_trace(int(arr_size_intro))
+```
+
+## Distribution of Running Times
+
+Run the same algorithm many times to see the **variance** in behavior. Randomized algorithms give us **high-probability guarantees**: with overwhelming probability, the running time stays close to the expected value. Notice how random pivots show tighter clustering around a lower mean, while fixed pivots can spike unpredictably.
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [arr_size_intro]
+
+draw_distribution(int(arr_size_intro), num_runs=15)
+```
+
+## Key Insight
+
+Randomization is a **design tool** for breaking worst-case inputs. The cost is slight: we accept that the algorithm may be slower on some runs, but we gain a guarantee that those bad runs are rare. The expected value is often better than the worst-case deterministic bound.

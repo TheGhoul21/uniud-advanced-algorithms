@@ -1,0 +1,588 @@
+% ================================================================
+%  Chapter: Lowest Common Ancestor
+%  Lecture 11: the Harel-Tarjan O(1) LCA algorithm (first half)
+% ================================================================
+
+\section{Why Lowest Common Ancestors?}
+\label{sec:lca-motivation}
+
+Many algorithms on suffix trees reduce to a single question about tree
+structure: given two nodes, what is their \emph{lowest common ancestor}?
+
+\begin{definition}[Lowest common ancestor]
+\label{def:lca}
+Let $\mathcal{T}$ be a rooted tree.  The \emph{lowest common ancestor} of nodes
+$i$ and $j$, written $\mathrm{lca}(i,j)$, is the deepest node that is an
+ancestor of both $i$ and $j$.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[
+  nd/.style={circle, draw=gray!55, fill=white,
+             minimum size=20pt, inner sep=0pt, font=\small\sffamily},
+  hi/.style={circle, draw=accent!80, fill=accent!15,
+             minimum size=20pt, inner sep=0pt, font=\small\sffamily\bfseries},
+  eg/.style={draw=gray!45, line width=0.8pt},
+  qe/.style={draw=accent!70, line width=1.4pt}
+]
+  \node[hi] (r) at (4,0) {$z$};
+  \node[nd] at (2,-1.3) {};
+  \node[nd] at (6,-1.3) {};
+  \node[nd] (i) at (1,-2.6) {$i$};
+  \node[nd] at (3,-2.6) {};
+  \node[nd] (j) at (5,-2.6) {$j$};
+  \node[nd] at (7,-2.6) {};
+
+  \draw[eg] (r) -- (2,-1.3);  \draw[eg] (r) -- (6,-1.3);
+  \draw[eg] (2,-1.3) -- (i);  \draw[eg] (2,-1.3) -- (3,-2.6);
+  \draw[eg] (6,-1.3) -- (j);  \draw[eg] (6,-1.3) -- (7,-2.6);
+  % Highlight path from i and j to z
+  \draw[qe] (i) -- (2,-1.3) -- (r);
+  \draw[qe] (j) -- (6,-1.3) -- (r);
+  \node[font=\footnotesize\sffamily, text=accent, above right=2pt] at (r)
+       {$\mathrm{lca}(i,j)$};
+\end{tikzpicture}
+\end{center}
+
+For example, in the suffix tree of a text $T$, the longest common extension of
+two positions $i$ and $j$ is exactly the path-label length of
+$\mathrm{lca}(\text{leaf}_i, \text{leaf}_j)$.  Similarly, the longest common
+substring of two strings can be found with a single LCA query on their joint
+suffix tree.
+
+The naïve algorithm --- walk up from $i$ and $j$ until the paths meet --- takes
+$O(\mathrm{depth})$ time per query, which can be $O(n)$ in the worst case.  The
+Harel-Tarjan algorithm (1984) shows that after $O(n)$ preprocessing, \emph{every}
+query is $O(1)$.
+
+\begin{theorem}[Harel-Tarjan]
+\label{thm:harel-tarjan}
+A rooted tree $\mathcal{T}$ with $n$ nodes can be preprocessed in $O(n)$ time so
+that any subsequent $\mathrm{lca}$ query is answered in $O(1)$ time.
+\end{theorem}
+
+\aside{The algorithm also works for arbitrary forests. $\mathcal{B}$ (the complete
+binary tree introduced later) is only used in the proof --- it is never actually
+built.}
+
+The rest of this chapter builds up to the proof, step by step.
+
+
+% ================================================================
+\subsection{The computation model}
+\label{sub:lca-model}
+% ================================================================
+
+The $O(1)$ claim only makes sense relative to a model of computation.  We work
+in the \emph{RAM model}: memory is an array of cells, each holding a $\log n$-bit
+word, and basic arithmetic (read, write, add, subtract, multiply, divide) costs
+$O(1)$.
+
+We also assume $O(1)$ for the following \emph{bit operations} on $\log n$-bit
+words:
+
+\begin{center}
+\begin{tabular}{ll}
+  \toprule
+  \textbf{Operation} & \textbf{Effect} \\
+  \midrule
+  \texttt{AND}, \texttt{OR}, \texttt{XOR} & bitwise logical operations \\
+  \texttt{SHIFT LEFT} by $i$ & multiply by $2^i$
+        \quad (note: $2^i \in O(n)$) \\
+  \texttt{SHIFT RIGHT} by $i$ & integer-divide by $2^i$ \\
+  \texttt{MASK}$(i)$ & sequence $1\cdots 1\,0\cdots 0$ with first $1$ at position $i$ \\
+  \texttt{LEFTMOST}$(x)$ & position of the most-significant $1$-bit of $x$ \\
+  \texttt{RIGHTMOST}$(x)$ & position of the least-significant $1$-bit of $x$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+Shifts are multiplication/division by powers of two, so they are standard.
+\texttt{LEFTMOST} and \texttt{RIGHTMOST} are \emph{not} standard --- we show at
+the end of the next lecture how to implement them in $O(1)$ using lookup tables
+of size $O(n)$.
+
+\aside{Even though this \emph{seems} like a non-standard assumption, it is
+standard in the RAM model when word size is $\Theta(\log n)$.  The key point:
+node indices fit in one word, so all index arithmetic is $O(1)$.}
+
+
+% ================================================================
+\section{LCA on Complete Binary Trees}
+\label{sec:lca-complete-binary}
+% ================================================================
+
+The general-tree algorithm reduces to LCA on a complete binary tree.  We start
+there because the structure is so regular that a handful of bit operations
+suffice.
+
+\subsection{Path numbers and the $h$ function}
+\label{sub:path-numbers}
+
+A \emph{complete binary tree} $\mathcal{B}$ of depth $d$ has $p = 2^d$ leaves
+and $n = 2^{d+1} - 1$ nodes total.  Each node is assigned a $(d+1)$-bit integer
+called its \emph{path number}: the in-order (left-root-right) number of the node.
+The figure below shows $\mathcal{B}$ for $d=2$ ($p=4$ leaves, $n=7$ nodes), with
+path numbers written in both binary and decimal.
+
+\begin{center}
+\begin{tikzpicture}[
+  bn/.style={circle, draw=teal!65!black, fill=teal!8,
+             minimum size=24pt, inner sep=0pt,
+             font=\small\sffamily\bfseries},
+  eg/.style={draw=gray!50, line width=0.8pt}
+]
+  \node[bn] (r)  at (4.5, 0.0)  {4};
+  \node[bn] (l)  at (2.5,-1.5)  {2};
+  \node[bn] (rn) at (6.5,-1.5)  {6};
+  \node[bn] (ll) at (1.5,-3.0)  {1};
+  \node[bn] (lr) at (3.5,-3.0)  {3};
+  \node[bn] (rl) at (5.5,-3.0)  {5};
+  \node[bn] (rr) at (7.5,-3.0)  {7};
+
+  \node[font=\tiny\ttfamily, above=3pt] at (r.north)  {\texttt{100}};
+  \node[font=\tiny\ttfamily, left=3pt]  at (l.west)   {\texttt{010}};
+  \node[font=\tiny\ttfamily, right=3pt] at (rn.east)  {\texttt{110}};
+  \node[font=\tiny\ttfamily, below=3pt] at (ll.south) {\texttt{001}};
+  \node[font=\tiny\ttfamily, below=3pt] at (lr.south) {\texttt{011}};
+  \node[font=\tiny\ttfamily, below=3pt] at (rl.south) {\texttt{101}};
+  \node[font=\tiny\ttfamily, below=3pt] at (rr.south) {\texttt{111}};
+
+  \draw[eg] (r) -- (l);   \draw[eg] (r) -- (rn);
+  \draw[eg] (l) -- (ll);  \draw[eg] (l) -- (lr);
+  \draw[eg] (rn) -- (rl); \draw[eg] (rn) -- (rr);
+\end{tikzpicture}
+\end{center}
+
+\begin{definition}[$h(k)$]
+\label{def:h-function}
+For any positive integer $k$, $h(k)$ is the position (counting from the right,
+starting at $1$) of the \emph{least-significant} $1$-bit in the binary
+representation of $k$.  Equivalently, $h(k) = \texttt{RIGHTMOST}(k)$.
+\end{definition}
+
+\noindent Examples: $h(1) = 1$ (binary \texttt{001}), $h(2) = 2$ (binary
+\texttt{010}), $h(4) = 3$ (binary \texttt{100}), $h(6) = 2$ (binary
+\texttt{110}).
+
+\begin{lemma}
+\label{lem:h-is-height}
+For any node $k$ of $\mathcal{B}$, $h(k)$ equals the \emph{height} of node $k$
+in $\mathcal{B}$ (where height = number of nodes on the path to a leaf,
+inclusive; leaves have height $1$).
+\end{lemma}
+
+\noindent\textit{Intuition.}  A node at height $r$ has path number whose lowest
+$r-1$ bits encode the path downward, so the lowest bit is the sentinel $1$ at
+position $r$.
+
+Looking at the 7-node example: the root $4 = \texttt{100}$ has $h(4) = 3$
+(height $3$); nodes $2 = \texttt{010}$ and $6 = \texttt{110}$ have $h = 2$
+(height $2$); leaves $1,3,5,7$ all have $h = 1$ (height $1$). \hfill$\checkmark$
+
+\subsection{Finding LCA in $\mathcal{B}$ with XOR}
+\label{sub:lca-xor}
+
+Here is the key observation.  Two nodes $i$ and $j$ in $\mathcal{B}$ share a
+prefix of their path numbers up to the point where their root-to-node paths
+diverge.  XOR isolates exactly those positions where they \emph{differ}.  The
+most significant $1$-bit of $i \oplus j$ marks the level of divergence, which
+is exactly the level of $\mathrm{lca}(i,j)$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small\ttfamily,
+  box/.style={draw=gray!40, fill=gray!5, rounded corners=2pt,
+              minimum width=8pt, minimum height=14pt, inner sep=2pt}]
+  % Show XOR bit-by-bit for nodes 3 and 6
+  \node[anchor=east, font=\small\sffamily] at (0, 1.0) {$i = 3$};
+  \node[anchor=east, font=\small\sffamily] at (0, 0.4) {$j = 6$};
+  \node[anchor=east, font=\small\sffamily] at (0,-0.2) {$i \oplus j$};
+
+  \foreach \c/\bi/\bj/\bx in {
+      1/{0}/{1}/{1},
+      2/{1}/{1}/{0},
+      3/{1}/{0}/{1}}{
+    \node[box] at (\c*0.6, 1.0)  {\bi};
+    \node[box] at (\c*0.6, 0.4)  {\bj};
+    \node[box] at (\c*0.6,-0.2)  {\bx};
+  }
+  % leftmost 1-bit of XOR is at position 3 (leftmost box)
+  \draw[accent!80, ->, >=Stealth, thick] (0.6,-0.55)
+    node[below, align=center, font=\footnotesize\sffamily, text=accent!80]
+      {leftmost $1$-bit\\at position $3$} -- (0.6,-0.3);
+\end{tikzpicture}
+\end{center}
+
+The LCA has the same bits as $i$ (or $j$) \emph{above} position $3$, a $1$ at
+position $3$, and zeros below.  Here there are no bits above position $3$ in a
+3-bit tree, so $\mathrm{lca}(3,6) = 100_2 = 4$.  The root.
+
+\begin{example}
+\label{ex:lca-xor}
+$\mathrm{lca}(1, 3)$: $1 \oplus 3 = \texttt{001} \oplus \texttt{011} =
+\texttt{010}$.  Leftmost $1$-bit at position $2$.  Bits of $1 = \texttt{001}$
+above position $2$: bit $3$ is $0$.  Append $1$ at position $2$ and zero below:
+$\texttt{010} = 2$.  Indeed $\mathrm{lca}(1,3) = 2$.
+\end{example}
+
+More precisely, if $b = i \oplus j$ and $k = \texttt{LEFTMOST}(b)$, then
+\begin{equation}
+\label{eq:lca-binary}
+  \mathrm{lca}_{\mathcal{B}}(i,j)
+  \;=\;
+  \bigl(i \;\mathtt{AND}\; \mathtt{MASK}(\text{bits above }k)\bigr)
+  \;\mathtt{OR}\;
+  2^{k-1}.
+\end{equation}
+Every step is a single $O(1)$ bit operation.
+
+\begin{theorem}
+\label{thm:lca-complete}
+After $O(n)$ preprocessing to assign path numbers, any LCA query on a complete
+binary tree with $n$ nodes is answered in $O(1)$.
+\end{theorem}
+
+
+% ================================================================
+\section{From General Trees to Binary Trees}
+\label{sec:lca-reduction}
+% ================================================================
+
+General trees are not complete binary trees.  The Harel-Tarjan algorithm maps
+$\mathcal{T}$ to a complete binary tree $\mathcal{B}$ in a way that preserves
+enough structure to answer LCA queries.
+
+\subsection{DFS numbering and the contiguity property}
+\label{sub:dfs-numbering}
+
+Assign each node of $\mathcal{T}$ a \emph{depth-first search (DFS) number} by
+visiting nodes in pre-order (root first, then children left to right,
+recursively) and numbering them $1, 2, \ldots, n$.
+
+\begin{center}
+\begin{tikzpicture}[
+  nd/.style={circle, draw=accent!65, fill=accent!8,
+             minimum size=22pt, inner sep=0pt,
+             font=\small\sffamily\bfseries},
+  eg/.style={draw=gray!45, line width=0.8pt}
+]
+  \node[nd] (n1)  at (5.5,  0.0) {1};
+  \node[nd] (n2)  at (3.0, -1.5) {2};
+  \node[nd] (n5)  at (8.5, -1.5) {5};
+  \node[nd] (n3)  at (1.5, -3.0) {3};
+  \node[nd] (n4)  at (4.0, -3.0) {4};
+  \node[nd] (n6)  at (6.5, -3.0) {6};
+  \node[nd] (n7)  at (8.5, -3.0) {7};
+  \node[nd] (n8)  at (10.5,-3.0) {8};
+  \node[nd] (n9)  at (9.5, -4.5) {9};
+  \node[nd] (n10) at (11.5,-4.5) {10};
+
+  \draw[eg] (n1)--(n2);  \draw[eg] (n1)--(n5);
+  \draw[eg] (n2)--(n3);  \draw[eg] (n2)--(n4);
+  \draw[eg] (n5)--(n6);  \draw[eg] (n5)--(n7);  \draw[eg] (n5)--(n8);
+  \draw[eg] (n8)--(n9);  \draw[eg] (n8)--(n10);
+\end{tikzpicture}
+\end{center}
+
+\begin{observation}[Contiguity]
+\label{obs:contiguity}
+The nodes in the subtree $\mathcal{T}(v)$ always form a \emph{contiguous
+interval} of DFS numbers: $[v,\, v + |\mathcal{T}(v)| - 1]$.  There are no gaps.
+\end{observation}
+
+\begin{example}
+$\mathcal{T}(2) = \{2,3,4\}$, the interval $[2,4]$.
+$\mathcal{T}(5) = \{5,6,7,8,9,10\}$, the interval $[5,10]$.
+$\mathcal{T}(8) = \{8,9,10\}$, the interval $[8,10]$.
+\end{example}
+
+This contiguity is not a coincidence: pre-order DFS assigns consecutive numbers
+to each subtree as it descends.  It is the key property used throughout the
+algorithm.
+
+Now apply $h$ to the DFS numbers:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ccccccccccc}
+  \toprule
+  \textbf{node} & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 \\
+  \midrule
+  \textbf{binary} &
+    \texttt{0001} & \texttt{0010} & \texttt{0011} & \texttt{0100} &
+    \texttt{0101} & \texttt{0110} & \texttt{0111} & \texttt{1000} &
+    \texttt{1001} & \texttt{1010} \\
+  $h$ & 1 & 2 & 1 & 3 & 1 & 2 & 1 & \textbf{4} & 1 & 2 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+Node $8$ has $h(8) = 4$, the unique maximum.
+
+\subsection{The function $I(v)$}
+\label{sub:I-function}
+
+\begin{definition}[$I(v)$]
+\label{def:I-function}
+For a node $v$ of $\mathcal{T}$, let $I(v)$ be the node $w$ in the subtree
+$\mathcal{T}(v)$ (including $v$ itself) that \emph{maximises} $h(w)$.
+\end{definition}
+
+$I(v)$ can be computed bottom-up in $O(n)$ total time:
+\begin{itemize}[nosep]
+  \item \textbf{Leaf:} $I(v) = v$.
+  \item \textbf{Internal:} $I(v)$ is whichever of $v$ or $I(\text{child})$,
+        over all children, has the largest $h$ value.
+\end{itemize}
+
+\begin{example}
+For the 10-node tree, computing $I$ bottom-up:
+
+\medskip
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lll}
+  \toprule
+  \textbf{Node} & \textbf{Subtree} & $I(v)$ \\
+  \midrule
+  3  & $\{3\}$           & $3$ \quad ($h(3)=1$) \\
+  4  & $\{4\}$           & $4$ \quad ($h(4)=3$) \\
+  2  & $\{2,3,4\}$       & $4$ \quad ($h(4)=3$ is max) \\
+  6  & $\{6\}$           & $6$ \\
+  7  & $\{7\}$           & $7$ \\
+  9  & $\{9\}$           & $9$ \\
+  10 & $\{10\}$          & $10$ \\
+  8  & $\{8,9,10\}$      & $8$ \quad ($h(8)=4$ is max) \\
+  5  & $\{5,6,7,8,9,10\}$ & $8$ \quad ($h(8)=4$ is max) \\
+  1  & $\{1,\ldots,10\}$  & $8$ \quad ($h(8)=4$ is max) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+\begin{lemma}
+\label{lem:I-unique}
+For any node $v$ in $\mathcal{T}$, there is a unique node $w$ in $\mathcal{T}(v)$
+maximising $h(w)$.
+\end{lemma}
+
+\begin{formaldetails}[Proof of uniqueness]
+Suppose two nodes $u$ and $w$ in $\mathcal{T}(v)$ both maximise $h$ and $u < w$
+(as DFS numbers, so $u$ comes before $w$).  Consider the number $N$ with $w < N
+< u$... wait, actually since DFS numbers form an interval $[v, \ldots]$ and $u <
+w$, we have $u < N < w$ for some $N$ in the interval.  If $h(u) = h(w) = i$,
+then the bits of $u$ and $w$ at positions $1, \ldots, i-1$ are all zero, and bit
+$i$ is $1$.  But the bits of $u$ and $w$ at position $i$ are the same (both $1$),
+while they differ somewhere in positions $i+1, \ldots$ (since $u \neq w$).  Let
+$l > i$ be the leftmost bit position where $u$ and $w$ differ.  Then the number
+$N$ formed by the bits of $u$ to the left of $l$, a $1$ at position $l$, and
+zeros below satisfies $u < N \leq w$ and $h(N) > h(u)$.  Since $N$ lies in the
+interval $[u,w] \subseteq \mathcal{T}(v)$ by the contiguity property, this
+contradicts the maximality of $h(u) = h(w)$.  So the maximiser is unique.
+\end{formaldetails}
+
+\subsection{Runs}
+\label{sub:runs}
+
+The map $I(\cdot)$ partitions the nodes of $\mathcal{T}$ into groups: two nodes
+$u$ and $v$ are in the same \emph{run} if and only if $I(u) = I(v)$.
+
+\begin{definition}[Run, leader, bottom]
+\label{def:run}
+A \emph{run} is a maximal set of nodes sharing the same $I$ value.
+The \emph{leader} (or \emph{head}) of a run is its topmost node.
+The \emph{bottom} of a run is $I(v)$ (the node with the largest $h$ value).
+\end{definition}
+
+Runs always form \emph{paths} in $\mathcal{T}$.  Why?  If $u$ and $v$ are in
+the same run with $u$ an ancestor of $v$, then $\mathcal{T}(v) \subseteq
+\mathcal{T}(u)$.  The maximiser $I(u) = I(v)$ must lie in $\mathcal{T}(v)$,
+which means it is in both subtrees.  Since the maximiser is unique and lies in
+every intermediate subtree, all nodes between $u$ and $v$ on the root-to-leaf
+path also map to the same $I$ value.
+
+\begin{example}
+\label{ex:runs}
+The 10-node tree has exactly 7 runs:
+\[
+  \underbrace{\{1,\,5,\,8\}}_{I=8},\quad
+  \underbrace{\{2,\,4\}}_{I=4},\quad
+  \underbrace{\{3\}}_{I=3},\quad
+  \underbrace{\{6\}}_{I=6},\quad
+  \underbrace{\{7\}}_{I=7},\quad
+  \underbrace{\{9\}}_{I=9},\quad
+  \underbrace{\{10\}}_{I=10}.
+\]
+The run $\{1,5,8\}$ is the path $1 \to 5 \to 8$ in $\mathcal{T}$, with leader
+$1$ and bottom $8$.  The run $\{2,4\}$ is the path $2 \to 4$, with leader $2$
+and bottom $4$.
+\end{example}
+
+\begin{center}
+\begin{tikzpicture}[
+  r1/.style={circle, draw=accent!80, fill=accent!18,
+             minimum size=22pt, inner sep=0pt,
+             font=\small\sffamily\bfseries},
+  r2/.style={circle, draw=teal!70!black, fill=teal!10,
+             minimum size=22pt, inner sep=0pt,
+             font=\small\sffamily\bfseries},
+  sg/.style={circle, draw=gray!50, fill=gray!8,
+             minimum size=22pt, inner sep=0pt,
+             font=\small\sffamily},
+  eg/.style={draw=gray!45, line width=0.8pt}
+]
+  % run {1,5,8}: accent
+  \node[r1] (n1)  at (5.5,  0.0) {1};
+  % run {2,4}: teal
+  \node[r2] (n2)  at (3.0, -1.5) {2};
+  % run {1,5,8}: accent
+  \node[r1] (n5)  at (8.5, -1.5) {5};
+  % singletons: gray
+  \node[sg] (n3)  at (1.5, -3.0) {3};
+  % run {2,4}: teal
+  \node[r2] (n4)  at (4.0, -3.0) {4};
+  \node[sg] (n6)  at (6.5, -3.0) {6};
+  \node[sg] (n7)  at (8.5, -3.0) {7};
+  % run {1,5,8}: accent
+  \node[r1] (n8)  at (10.5,-3.0) {8};
+  \node[sg] (n9)  at (9.5, -4.5) {9};
+  \node[sg] (n10) at (11.5,-4.5) {10};
+
+  \draw[eg] (n1)--(n2);  \draw[eg] (n1)--(n5);
+  \draw[eg] (n2)--(n3);  \draw[eg] (n2)--(n4);
+  \draw[eg] (n5)--(n6);  \draw[eg] (n5)--(n7);  \draw[eg] (n5)--(n8);
+  \draw[eg] (n8)--(n9);  \draw[eg] (n8)--(n10);
+
+  % Legend
+  \node[r1, minimum size=14pt] at (3.5,-5.8) {};
+  \node[anchor=west, font=\footnotesize\sffamily] at (3.9,-5.8)
+    {run $\{1,5,8\}$ (bottom = $8$, leader = $1$)};
+  \node[r2, minimum size=14pt] at (3.5,-6.4) {};
+  \node[anchor=west, font=\footnotesize\sffamily] at (3.9,-6.4)
+    {run $\{2,4\}$ (bottom = $4$, leader = $2$)};
+  \node[sg, minimum size=14pt] at (3.5,-7.0) {};
+  \node[anchor=west, font=\footnotesize\sffamily] at (3.9,-7.0)
+    {singleton runs};
+\end{tikzpicture}
+\end{center}
+
+\subsection{The tree map}
+\label{sub:tree-map}
+
+The complete binary tree $\mathcal{B}$ has depth $d = \lceil \log_2 n \rceil - 1$,
+so path numbers range from $1$ to $2^d$ (a superset of $\{1,\ldots,n\}$).
+
+\begin{definition}[Tree map]
+\label{def:tree-map}
+The \emph{tree map} sends each node $v$ of $\mathcal{T}$ to the node with path
+number $I(v)$ in $\mathcal{B}$.
+\end{definition}
+
+Because $I(v)$ is an integer in $[1, n]$ and path numbers in $\mathcal{B}$ also
+range over $[1, n]$, this is a well-defined map from nodes of $\mathcal{T}$ to
+nodes of $\mathcal{B}$.  Crucially, \emph{all nodes of the same run collapse to a
+single node in $\mathcal{B}$} --- the run $\{1,5,8\}$ all map to node $8$ of
+$\mathcal{B}$, and the run $\{2,4\}$ both map to node $4$ of $\mathcal{B}$.
+
+\aside{$\mathcal{B}$ is only a conceptual device.  We never explicitly build it.
+The nodes of $\mathcal{B}$ are just integers $1, \ldots, n$, and the tree
+structure of $\mathcal{B}$ is implicit in the bit representation of those
+integers.}
+
+\subsection{The bit vector $A_v$}
+\label{sub:A-vector}
+
+The final ingredient of the preprocessing is a bit vector attached to every node
+$v$.
+
+\begin{definition}[$A_v$]
+\label{def:A-vector}
+For each node $v$ of $\mathcal{T}$, define the $\lceil\log_2 n\rceil$-bit number
+$A_v$ where bit $A_v(i) = 1$ if and only if $v$ has some ancestor $u$ in
+$\mathcal{T}$ (including $v$ itself) such that $h(I(u)) = i$.
+\end{definition}
+
+In other words, $A_v(i) = 1$ means ``there is an ancestor of $v$ that maps to
+height $i$ in $\mathcal{B}$''.  This vector encodes which levels of $\mathcal{B}$
+are \emph{used} by ancestors of $v$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small\ttfamily,
+  bit/.style={draw=gray!40, fill=gray!5,
+              minimum width=12pt, minimum height=14pt,
+              inner sep=2pt, font=\tiny\ttfamily}]
+  % Show A_v as a sequence of bits, indexed right to left
+  \node[anchor=east, font=\small\sffamily] at (-0.2, 0) {$A_v$};
+  \foreach \i/\val in {4/1, 3/0, 2/1, 1/1}{
+    \node[bit] at (\i*0.5-0.25, 0) {\val};
+    \node[font=\tiny\sffamily\color{gray!60}] at (\i*0.5-0.25, -0.5) {\i};
+  }
+  \node[anchor=west, font=\footnotesize\sffamily] at (2.3, 0)
+    {$\leftarrow$ bit $i$: is there an ancestor $u$ with $h(I(u))=i$?};
+\end{tikzpicture}
+\end{center}
+
+$A_v$ is built during the DFS: when we visit $v$, we set $A_v = A_{\text{parent}(v)}$
+and then set bit $h(I(v))$ to $1$ (since $v$ itself is an ancestor of $v$, and
+$h(I(v))$ is the height of $v$'s image in $\mathcal{B}$).
+
+
+% ================================================================
+\section{The Preprocessing Algorithm}
+\label{sec:lca-preprocessing}
+% ================================================================
+
+We now have all the pieces.  The following algorithm runs in $O(n)$ total time.
+
+\begin{algorithm}[H]
+\caption{Linear-time preprocessing for LCA queries on $\mathcal{T}$}
+\label{alg:lca-preprocessing}
+\KwIn{Rooted tree $\mathcal{T}$ with $n$ nodes}
+\KwOut{DFS numbers, $h(v)$ values, $I(v)$ values, $L(\cdot)$ table, $A_v$ vectors}
+
+\BlankLine
+\textbf{Step 1 — DFS numbering.}
+Do a depth-first traversal of $\mathcal{T}$ in pre-order.
+Assign DFS numbers $1, \ldots, n$.
+Compute $h(v) = \texttt{RIGHTMOST}(v)$ for each $v$.
+Record the parent pointer of each node.
+
+\BlankLine
+\textbf{Step 2 — Computing $I(v)$ and the leader table.}
+Using a bottom-up traversal (reverse DFS order), compute $I(v)$ for each $v$:
+if $v$ is a leaf, $I(v) = v$; otherwise $I(v)$ is the child $c$ maximising $h(I(c))$,
+or $v$ itself if $h(v)$ is larger.
+
+For each number $k$ such that $I(v) = k$ for some $v$, set $L(k)$ to point to the
+\emph{leader} of the run containing $k$.
+
+\textit{Identifying the leader:} node $v$ is the leader of its run iff
+$I(\mathrm{parent}(v)) \neq I(v)$ (the parent is on a different run, or $v$ is
+the root).
+
+\BlankLine
+\textbf{Step 3 — The tree map.}
+Let $\mathcal{B}$ be a complete binary tree of depth
+$d = \lceil \log_2 n \rceil - 1$ (conceptual only; not built explicitly).
+Each node $v$ of $\mathcal{T}$ is mapped to node $I(v)$ of $\mathcal{B}$.
+
+\BlankLine
+\textbf{Step 4 — The $A_v$ bit vectors.}
+During a top-down DFS, compute $A_v$ for each node $v$:
+\begin{itemize}[nosep]
+  \item Root: $A_{\text{root}} = 0$, then set bit $h(I(\text{root}))$ to $1$.
+  \item Other nodes: $A_v = A_{\mathrm{parent}(v)}$, then set bit $h(I(v))$ to $1$.
+\end{itemize}
+
+\BlankLine
+\textbf{End.}
+\end{algorithm}
+
+\begin{remark}
+Each of the four steps visits every node a constant number of times, so the
+total preprocessing time is $O(n)$.  The space is also $O(n)$: the $A_v$ vectors
+each have $O(\log n)$ bits, so they fit in $O(1)$ words per node.
+\end{remark}
+
+After preprocessing, we can answer each LCA query $\mathrm{lca}(x, y)$ in $O(1)$
+using the two theorems proved in the next lecture.

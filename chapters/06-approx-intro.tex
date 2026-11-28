@@ -1,0 +1,403 @@
+% ================================================================
+%  Chapter: Approximate String Matching — Motivation
+%  Lecture 09: Bioinformatics and Genome Sequencing (Part I)
+% ================================================================
+
+\section{Motivation: Genome Sequencing and Approximate Matching}
+\label{sec:motivation}
+
+Everything we have done so far assumes \emph{exact} matching: the pattern
+either appears verbatim in the text, or it does not.  This is fine when the
+alphabet is clean and the data is reliable.  But many real problems do not look
+like that.
+
+\aside{The rest of this chapter, and the next, are motivated almost entirely by
+biology.  But the mathematical objects we build---edit distance, alignments,
+dynamic-programming tables---are general and appear in spell-checking,
+speech recognition, and version control as well.}
+
+The clearest example comes from molecular biology.  A genome is literally
+encoded as a string over the four-letter alphabet $\{A, T, C, G\}$.  Reading
+that string correctly---and comparing strings from different individuals, or
+different species---is at the heart of modern genomics.  And there, exact
+matching breaks down almost immediately: sequencing instruments introduce
+errors, living organisms differ from one another at millions of positions, and
+no two copies of a genome are ever exactly alike.
+
+This motivates the central question of the next few lectures:
+
+\begin{center}
+\itshape
+Given a pattern $P$ and a text $T$, find all positions where $P$ appears in
+$T$ \emph{with at most $k$ differences}.
+\end{center}
+
+\noindent
+Before we can say what ``differences'' means precisely, we need to understand
+where the problem comes from.
+
+
+% ================================================================
+\subsection{The genome as a string}
+\label{sub:genome-biology}
+% ================================================================
+
+\begin{intermezzo}{DNA: the molecule and its alphabet}
+In 1953, Watson and Crick (building on X-ray data from Rosalind Franklin)
+published the double-helix structure of DNA\@.  Their two-page paper ended with
+the now-famous understatement: \emph{``It has not escaped our notice that the
+specific pairing we have postulated immediately suggests a possible copying
+mechanism for the genetic material.''}
+
+DNA is a double-stranded polymer.  Each strand is a sequence of
+\emph{nucleotides}, each carrying one of four \emph{bases}:
+\begin{center}
+\begin{tabular}{ll}
+  \textbf{A}denine   & pairs with Thymine \\
+  \textbf{T}hymine   & pairs with Adenine \\
+  \textbf{C}ytosine  & pairs with Guanine \\
+  \textbf{G}uanine   & pairs with Cytosine
+\end{tabular}
+\end{center}
+The two strands are complementary: wherever one strand has an A, the other has
+a T, and likewise for C and G\@.  This is why the double helix can be
+``unzipped'' and each strand used as a template to synthesise the other---the
+basis of DNA replication.
+
+From a computer-science perspective, a genome is just a very long string over
+the alphabet $\Sigma = \{A,T,C,G\}$.  The human genome is roughly
+$3 \times 10^9$ characters long.  A single human cell contains about 2 metres
+of DNA, tightly wound and packaged into 46 chromosomes.  A human body has
+roughly $10^{13}$ cells---an almost incomprehensible quantity of information,
+all stored in the same simple four-letter code.
+\end{intermezzo}
+
+\aside{The central dogma of molecular biology: DNA is \emph{transcribed} into
+messenger RNA, which is \emph{translated} into proteins.  Proteins are the
+molecular machines that do almost everything in the cell.}
+
+The genome is the instruction manual for building an organism.  Everything---
+cell type, protein production, development---is encoded in the sequence of
+bases.  Understanding that sequence is the foundational task of bioinformatics.
+
+But there is a catch: DNA is \emph{extremely} difficult to manipulate directly.
+You cannot read off the bases one by one from a living cell.  Instead, you need
+to go through a chemical process that shreds the molecule into small pieces and
+reads each piece independently.  Then, computationally, you have to put the
+pieces back together.
+
+This is the genome assembly problem.
+
+
+% ================================================================
+\subsection{The sequencing pipeline}
+\label{sub:sequencing-pipeline}
+% ================================================================
+
+Think of genome assembly as solving a jigsaw puzzle---but instead of a picture
+on a box telling you what the solution looks like, you start from nothing and
+have to infer the picture from the pieces alone.
+
+\aside{The puzzle metaphor is from the slides.  Like a jigsaw, you use
+overlaps between adjacent pieces to determine their relative order---here,
+overlapping subsequences of DNA.}
+
+The pipeline has four steps:
+
+\begin{enumerate}
+  \item \textbf{Genomic DNA.}  Extract DNA from the cells of the organism.
+
+  \item \textbf{Library creation.}  Shear the DNA into short fragments
+        randomly, clone them into bacteria (a cloning vector), and grow
+        millions of copies.  The result is a \emph{library}: a large
+        collection of short DNA fragments, each representing a random window
+        into the genome.
+
+  \item \textbf{Sequencing and assembly.}  Read the base sequence of each
+        fragment---this produces a \emph{read} (or \emph{lettura}).  Then
+        assemble the reads into longer sequences called \emph{contigs}
+        (contiguous sequences), by finding overlaps between them.
+
+  \item \textbf{Annotation and analysis.}  Identify genes, regulatory regions,
+        repetitive elements, and so on, within the assembled sequence.
+\end{enumerate}
+
+\subsubsection{Wet-lab and dry-lab}
+
+The pipeline splits naturally into two phases, carried out by different people
+with different skills:
+
+\begin{center}
+\begin{tabular}{p{0.42\linewidth} p{0.42\linewidth}}
+  \toprule
+  \textbf{Wet-lab} (biology) & \textbf{Dry-lab} (computer science) \\
+  \midrule
+  Extraction and fragmentation of the DNA. &
+  Storing the reads (plus quality scores and other metadata). \\[4pt]
+  Sequencing the fragments; generating the reads. &
+  Assembling the reads into contigs. \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\medskip\noindent
+The wet-lab produces the raw data; the dry-lab makes sense of it.
+
+\subsubsection{Reads and contigs}
+
+\begin{definition}[Read]
+\label{def:read}
+A \emph{read} is a short string over $\{A,T,C,G\}$ produced by sequencing one
+randomly chosen fragment of the genome.  Reads are the raw output of the
+sequencing machine.
+\end{definition}
+
+\begin{definition}[Contig]
+\label{def:contig}
+A \emph{contig} (contiguous sequence) is a longer string reconstructed by the
+assembler from a set of overlapping reads.  A high-quality assembly consists of
+few, long contigs that together cover the whole genome.
+\end{definition}
+
+\aside{In the jigsaw metaphor, a read is one puzzle piece; a contig is a
+section of the puzzle you have already assembled.  The goal is to merge all
+sections into a single complete picture.}
+
+\subsubsection{Constraints on sequencing}
+
+Two fundamental constraints shape everything that follows:
+
+\begin{enumerate}
+  \item \textbf{Reads are short.}  Sequencing technology can only read a
+        limited number of bases per fragment reliably.  Classical Sanger
+        sequencing gave reads of about 1000 bases; next-generation platforms
+        like the Illumina HiSeq produce reads of 100--300 bases, but in
+        vastly greater quantities.
+
+  \item \textbf{Cost is proportional to the number of reads.}  Each read costs
+        money and time.  A genome sequencing project must balance read length,
+        read count, and coverage.
+\end{enumerate}
+
+Because reads are short relative to the genome (which can be billions of bases
+long), no single read covers more than a tiny window.  To reconstruct the whole
+genome, you need \emph{many} reads that together cover every position---ideally
+several times over, for reliability.
+
+
+% ================================================================
+\subsection{The combinatorial assembly problem}
+\label{sub:assembly-combinatorics}
+% ================================================================
+
+Now that we understand the biology, let us strip it down to the combinatorial
+problem it produces.
+
+You have a long unknown string $G$ (the genome).  You are given a multiset of
+short substrings of $G$ (the reads), each extracted from a random position.
+Your goal is to reconstruct $G$.
+
+\begin{example}[Reconstruction from reads]
+\label{ex:assembly-simple}
+Suppose the genome is:
+\begin{center}
+\ttfamily GACTTTGTAACATACAACCTTTAATCACGCTCAATATGACATTATCTGACGCTGATCTGTCTC\ldots
+\end{center}
+A sequencing run might produce reads like:
+\begin{center}
+\ttfamily
+\begin{tabular}{l}
+CTTTAATCACG \\
+ACATACAAC \\
+CTCAATATGACAT \\
+TATCTGACGCTGA \\
+TCTGTCTC \\
+GACTTTGTA \\
+\quad\ldots
+\end{tabular}
+\end{center}
+Each read is a short window into the genome.  The assembler must find where
+these windows overlap and stitch them together.
+\end{example}
+
+\subsubsection{Why multiple copies help}
+
+A single set of reads from one copy of the genome will almost certainly have
+\emph{gaps}: positions not covered by any read.  The solution is to sequence
+\emph{multiple copies} of the genome---many cells contribute DNA to the
+library, so the same region gets sampled independently from different copies.
+
+The slides illustrate this with a greedy overlap animation: start from one
+read, find which other read overlaps its end, extend, and repeat.
+
+\begin{center}
+\begin{tikzpicture}[font=\ttfamily\small,
+                    read/.style={draw=accent!60, fill=accent!8, rounded corners=1pt,
+                                 inner xsep=4pt, inner ysep=2pt}]
+  % genome line
+  \draw[gray!40, line width=0.8pt] (0,0) -- (10,0);
+  \node[anchor=east, gray!60, font=\scriptsize\sffamily] at (0,0) {genome};
+
+  % read 1
+  \node[read, anchor=west] (r1) at (0.2, 0.55) {GACTTTGTA};
+  % read 2 overlapping r1
+  \node[read, anchor=west] (r2) at (1.8, 1.1) {TTTGTAACATAC};
+  % read 3 overlapping r2
+  \node[read, anchor=west] (r3) at (3.6, 0.55) {ACATACAACCTTT};
+  % read 4 overlapping r3
+  \node[read, anchor=west] (r4) at (5.8, 1.1) {CCTTTAATCACG};
+
+  % overlap braces
+  \draw[accent!50, <->, >=Stealth, shorten <=1pt, shorten >=1pt]
+    (2.45, 0.35) -- (2.45, 0.85)
+    node[midway, right, font=\scriptsize\sffamily, text=accent!70] {overlap};
+\end{tikzpicture}
+\end{center}
+
+\aside{The fraction of the genome covered by at least one read is called the
+\emph{coverage} (or \emph{copertura}).  Coverage of $30\times$ means every
+base was sampled, on average, from 30 different reads.}
+
+The key insight: the more reads you have, and the more uniformly they are
+distributed, the better you can reconstruct the genome.  Short reads mean you
+need \emph{many} of them; their overlaps are your only evidence for the
+original order.
+
+
+% ================================================================
+\subsection{Assembly quality and read length}
+\label{sub:morale-read-length}
+% ================================================================
+
+What does it take to produce a high-quality assembly?  The slides list:
+
+\begin{itemize}[nosep]
+  \item High \emph{coverage}: many genome-equivalents sampled.
+  \item Many reads: to cover the genome uniformly.
+  \item \textbf{Long reads}: the single most critical factor (highlighted in
+        red in the slides).
+  \item Good assembler software.
+  \item Good hardware (parallelism helps).
+\end{itemize}
+
+Why is read length so critical?  Because the genome is full of \emph{repetitive
+regions}: long stretches of sequence that appear in many places.  If your reads
+are shorter than the repetitive region, you cannot tell which copy of the
+repeat a given read came from---the assembly graph becomes ambiguous, and the
+assembler cannot find a unique path.
+
+\begin{example}[Repeat ambiguity]
+\label{ex:repeat-ambiguity}
+Suppose the genome contains the pattern \texttt{AATGC} at two positions, 500
+bases apart.  A read of length 50 that lands entirely inside this repeat gives
+you no information about which copy it came from.  A read of length 600 that
+\emph{spans} the repeat---covering sequence on both sides---resolves the
+ambiguity immediately.
+\end{example}
+
+\aside{This is why the transition from short-read (Illumina, $\sim$150\,bp) to
+long-read sequencing (PacBio, Oxford Nanopore, $>10\,000$\,bp) was such a big
+deal for assembly quality.}
+
+\subsubsection{The sequencing technology revolution}
+
+The first ``sequencing revolution'' ran from roughly 2005 to 2013.  The
+contrast is striking: the throughput equivalent of \textbf{23,648 ABI3730}
+Sanger sequencing machines---which dominated genomics through the Human Genome
+Project---could be matched by \textbf{a single Illumina HiSeq2000}.  Cost
+plummeted, speed soared.
+
+The price was read length: Sanger gave reads of $\sim$700--1000\,bp, while the
+early Illumina machines gave only $\sim$50--100\,bp.  The upside was
+throughput; the downside was that short reads made assembly much harder.
+
+\begin{remark}
+The grapevine genome (\textit{Vitis vinifera}) was sequenced by an
+Italian-French consortium and published in \emph{Nature} in 2007.  At the
+time, producing 6.2 million paired-end reads to achieve an 8.4-fold genome
+coverage was a major undertaking.  The assembly yielded 19,577 contigs with
+an N50 (median contig length) of $\sim$65\,kb---quite rough by today's
+standards, but a genuine milestone for a complex plant genome.
+\end{remark}
+
+
+% ================================================================
+\subsection{Why exact matching is not enough}
+\label{sub:why-approximate}
+% ================================================================
+
+We now have all the pieces to understand why approximate matching enters the
+picture.
+
+Reads are imperfect for at least three reasons:
+
+\begin{enumerate}
+  \item \textbf{Sequencing errors.}  Every sequencing technology makes mistakes.
+        Illumina's error rate is around 0.1\%, which sounds small---but a
+        150\,bp read has a $\sim 14\%$ chance of containing at least one error.
+        When you have hundreds of millions of reads, errors are everywhere.
+
+  \item \textbf{Genetic variation.}  Two copies of the same chromosome in the
+        same cell differ at roughly one position per thousand bases (single
+        nucleotide polymorphisms, or SNPs).  When you sequence from multiple
+        cells, reads from the two copies will disagree at those positions.
+
+  \item \textbf{Repetitive elements.}  Transposons, satellite DNA, and other
+        repeats come in many nearly-identical copies.  A read from one copy
+        almost matches reads from other copies, but not exactly.
+\end{enumerate}
+
+In all three cases, you want to ask: does this read \emph{approximately} match
+this position in the genome?  How many differences are there?  Which set of
+differences is most plausible?
+
+This transforms the string-matching question.  Instead of asking
+``does $P$ appear in $T$?''---a yes/no question---we ask
+``where does $P$ appear in $T$ with the \emph{fewest} mismatches?''
+or ``what is the minimum number of edit operations needed to transform $P$ into
+a substring of $T$?''.
+
+\begin{definition}[Approximate string matching problem]
+\label{def:approx-matching}
+Given strings $P$ (pattern, length $m$) and $T$ (text, length $n$) over
+alphabet $\Sigma$, and a non-negative integer $k$, find all positions $i$ in
+$T$ such that some substring of $T$ ending at position $i$ has
+\emph{edit distance at most $k$} from $P$.
+\end{definition}
+
+\aside{The precise definition of edit distance---and what operations are
+allowed---is the subject of the next section.  Different choices of allowed
+operations lead to different distance measures, all useful in different
+contexts.}
+
+We have stated the problem.  We now need to define ``edit distance''
+carefully, understand its combinatorial structure, and build an efficient
+algorithm to compute it.  That is the content of the next lecture.
+
+\begin{exercise}
+\label{ex:coverage-calculation}
+A bacterium has a genome of length $G = 5{,}000{,}000$ base pairs.  You
+sequence it with reads of length $\ell = 100$\,bp.  You want to achieve
+coverage $c = 20\times$ (i.e., every base covered by 20 reads on average).
+\begin{enumerate}[label=(\alph*)]
+  \item How many reads do you need?
+  \item If each read costs \$0.0001, what is the total sequencing cost?
+  \item The same coverage with reads of length 1000\,bp costs the same per
+        read but needs far fewer reads.  How many, and how much?
+  \item What does this tell you about the economic incentive for longer reads?
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:repeat-length}
+Suppose the genome contains a repetitive region of length $r = 200$\,bp.
+\begin{enumerate}[label=(\alph*)]
+  \item Explain intuitively why reads shorter than $r$ cannot resolve the
+        repeat (i.e., cannot tell you which copy a read comes from).
+  \item Reads of length $\ell > r$ can span the repeat.  If the repeat
+        appears at two positions 10,000\,bp apart, what is the minimum read
+        length that guarantees a read can always span the gap between the two
+        copies?  (Hint: think about a read that starts just before the second
+        copy.)
+\end{enumerate}
+\end{exercise}

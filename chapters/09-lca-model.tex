@@ -1,0 +1,457 @@
+% ================================================================
+%  Chapter: LCA — the O(1) query and the computation model
+%  Lecture 12: two theorems, the full algorithm, bit-operation tables
+% ================================================================
+
+\section{The Map $I(\cdot)$ Respects Ancestry}
+\label{sec:I-ancestry}
+
+The tree map sends nodes of $\mathcal{T}$ to nodes of $\mathcal{B}$.  For the
+LCA algorithm to work, this map must behave nicely with respect to the
+ancestor/descendant relation.
+
+\begin{lemma}
+\label{lem:I-respects-ancestry}
+If $z$ is an ancestor of $x$ in $\mathcal{T}$, then $I(z)$ is an ancestor of
+$I(x)$ in $\mathcal{B}$ (or $I(z) = I(x)$, meaning $z$ and $x$ are in the same
+run).
+\end{lemma}
+
+\noindent In other words: \emph{the map $I(\cdot)$ respects the
+ancestor/descendant relation}.
+
+\begin{formaldetails}[Proof]
+\begin{loopproof}
+  \item[Case $I(z) = I(x)$] $z$ and $x$ are in the same run.  Done.
+  \item[Case $I(z) \neq I(x)$] We show $I(z)$ is a proper ancestor of $I(x)$
+in $\mathcal{B}$.
+
+Let $i = h(I(z))$, so $I(z)$ is at height $i$ in $\mathcal{B}$.  We claim the
+bits of $I(x)$ and $I(z)$ at positions $i+1, i+2, \ldots$ are identical.
+Suppose not: then there is some bit position $l > i$ where they first differ,
+and the integer $N$ obtained by taking the bits of $I(x)$ up to position $l$,
+setting bit $l$ to $1$, and zeroing the lower bits satisfies $I(x) \leq N \leq
+I(z)$ (or vice versa, depending on orientation).  Since $z$ is an ancestor of
+$x$, the DFS numbers in $\mathcal{T}(z)$ form a contiguous interval containing
+both $I(x)$ and $I(z)$, so $N \in \mathcal{T}(z)$ by the contiguity property.
+But $h(N) > h(I(z))$, contradicting the maximality of $I(z)$.
+
+So $I(x)$ and $I(z)$ agree on all bits above position $i$, and they differ only
+below.  In the binary tree $\mathcal{B}$, two nodes that agree on all bits above
+position $i$ are either equal or one is an ancestor of the other in the subtree
+rooted at height $i$.  Since $h(I(z)) = i$ and $h(I(x)) < i$ (because $I(z)
+\neq I(x)$ and $I(z)$ has the max $h$ in $\mathcal{T}(z) \supseteq \mathcal{T}(x)$),
+$I(z)$ is a proper ancestor of $I(x)$ in $\mathcal{B}$.
+\end{loopproof}
+\end{formaldetails}
+
+
+% ================================================================
+\section{The Two Key Theorems}
+\label{sec:lca-theorems}
+% ================================================================
+
+The LCA query $z = \mathrm{lca}(x, y)$ is answered in two steps:
+
+\begin{enumerate}
+  \item \textbf{Theorem 2} shows how to compute $h(I(z))$ from the bit vectors
+        $A_x$ and $A_y$.  This tells us \emph{which level of $\mathcal{B}$} the
+        image of $z$ sits at.
+  \item \textbf{Theorem 1} shows how to determine $z$ itself in $O(1)$ once
+        $h(I(z))$ is known.
+\end{enumerate}
+
+The theorems together give the full $O(1)$ query.
+
+\subsection{Theorem 2: computing $h(I(z))$ from $A_x$ and $A_y$}
+\label{sub:theorem2}
+
+\begin{theorem}
+\label{thm:lca-2}
+Let $z = \mathrm{lca}(x,y)$ in $\mathcal{T}$.  Let $b = \mathrm{lca}_{\mathcal{B}}(I(x),
+I(y))$ be the LCA of the images in $\mathcal{B}$.  Define
+\[
+  j = \min\{\,k \;\mid\; k \geq h(b) \text{ and } A_x(k) = A_y(k) = 1\,\}.
+\]
+Then $h(I(z)) = j$.
+\end{theorem}
+
+The intuition: $b$ is the LCA of the images of $x$ and $y$ in $\mathcal{B}$, so
+$I(z)$ must be at or above $b$ (by \cref{lem:I-respects-ancestry}).  The
+smallest bit position $\geq h(b)$ where both $A_x$ and $A_y$ have a $1$ is
+exactly the height of $I(z)$: it is the lowest common level in $\mathcal{B}$
+where both $x$ and $y$ have an ancestor.
+
+\begin{formaldetails}[Proof of Theorem~\ref{thm:lca-2}]
+Let $k = h(I(z))$.  We show $j = k$ by proving $k \geq j$ and $j \geq k$.
+
+\begin{loopproof}
+  \item[$k \geq j$]
+Both $A_x$ and $A_y$ have $1$-bits at position $k$: $z$ is an ancestor of both
+$x$ and $y$, so $A_x(k) = A_y(k) = 1$.  Also $k \geq h(b)$ because $I(z)$ is
+an ancestor of $b$ in $\mathcal{B}$ (since $z$ is an ancestor of both $x$ and
+$y$, by \cref{lem:I-respects-ancestry}).  So $k$ is a valid candidate for $j$,
+hence $j \leq k$.
+
+  \item[$j \geq k$]
+Let $j < k$.  We derive a contradiction.  Let $x'$ and $y'$ be the ancestors of
+$x$ and $y$ in $\mathcal{T}$ that map to height $j$ in $\mathcal{B}$ (they exist
+by $A_x(j) = A_y(j) = 1$).  Both $I(x')$ and $I(y')$ have height $j$ in
+$\mathcal{B}$, and both are ancestors of $b$ in $\mathcal{B}$ (since $j \geq
+h(b)$... wait, we assumed $j < k$ and $j \geq h(b)$, so that is consistent).
+Since $h(I(x')) = h(I(y')) = j$, by definition of $h$ the nodes $I(x')$ and
+$I(y')$ agree on all bits above $j$: hence $I(x') = I(y')$.  But then $x'$ and
+$y'$ are in the same run (same $I$ value), so $x'$ is an ancestor of $y'$ or
+vice versa.  Say $x'$ is an ancestor of $y'$.  Then $x'$ is an ancestor of $y$
+as well as of $x$, so $x'$ is an ancestor of $z = \mathrm{lca}(x,y)$.  But
+$x'$ must map higher than $z$ in $\mathcal{B}$ (since $h(I(x')) = j < k =
+h(I(z))$), contradicting \cref{lem:I-respects-ancestry} (ancestors in $\mathcal{T}$
+map to ancestors-or-same-run in $\mathcal{B}$, hence to higher or equal height).
+\end{loopproof}
+\end{formaldetails}
+
+\begin{remark}
+Computing $j$ from $A_x$, $A_y$, and $h(b)$:
+\begin{enumerate}[nosep,label=(\alph*)]
+  \item Compute $b = \mathrm{lca}_{\mathcal{B}}(I(x), I(y))$ via the XOR trick
+        (\cref{eq:lca-binary}).  Cost: $O(1)$.
+  \item Compute $A_x \;\mathtt{AND}\; A_y$ to get the set of levels shared by
+        ancestors of both $x$ and $y$.  Cost: $O(1)$.
+  \item Mask off all bit positions below $h(b)$ (keep only positions $\geq h(b)$).
+        Cost: $O(1)$.
+  \item $j = \texttt{RIGHTMOST}$ of the result (the smallest remaining $1$-bit).
+        Cost: $O(1)$.
+\end{enumerate}
+Total: $O(1)$.
+\end{remark}
+
+\subsection{Theorem 1: finding $z$ from $h(I(z))$}
+\label{sub:theorem1}
+
+\begin{theorem}
+\label{thm:lca-1}
+Let $z = \mathrm{lca}(x,y)$ in $\mathcal{T}$, and suppose $j = h(I(z))$ is
+known.  Then $z$ can be determined in $O(1)$ time.
+\end{theorem}
+
+The algorithm finds $\bar{x}$, the node on $z$'s run that is closest to $x$
+(going upward), and similarly $\bar{y}$ for $y$.  Then $z$ is whichever of
+$\bar{x}$, $\bar{y}$ has the smaller DFS number (i.e., is closer to the root).
+
+\medskip
+\noindent\textbf{Finding $\bar{x}$} (the proof is the algorithm):
+
+Let $l = \texttt{RIGHTMOST}(A_x)$, the position of the rightmost $1$-bit in $A_x$.
+Since $A_v(i) = 1$ means ``$v$ has an ancestor mapping to height $i$'', the
+rightmost $1$-bit of $A_x$ gives $h(I(x))$ --- the height of $x$'s own image in
+$\mathcal{B}$.
+
+\begin{itemize}
+  \item \textbf{Case $l = j$:} $x$ and $z$ are on the \emph{same run} (their
+  images in $\mathcal{B}$ are at the same height $j$, and since runs collapse to
+  a single node, they share the same image).  So $\bar{x} = x$.
+
+  \item \textbf{Case $l < j$:} $x$ is below $z$'s run (its image is at a lower
+  height).  We need to climb up to find the closest ancestor of $x$ that is on
+  $z$'s run.
+
+  \begin{enumerate}
+    \item Let $k$ be the position of the \emph{leftmost} $1$-bit in $A_x$ that
+    is \emph{to the right of} (i.e., at a position less than) $j$.
+
+    \item Form the number $I(w)$ by taking the bits of $I(x)$ to the left of
+    position $k$, appending a $1$ at position $k$, and zeros below.  Even though
+    we do not know $w$ yet, this is exactly the path number $I(w)$ of the bottom
+    of the run immediately below $z$'s run on the path from $x$ to the root.
+
+    \item Look up $L(I(w))$, which returns $w$ (the leader of the run with
+    bottom $I(w)$).
+
+    \item Set $\bar{x} = \mathrm{parent}(w)$ in $\mathcal{T}$.  Since $w$ is
+    the leader of a run, its parent is on a different (higher) run --- and that
+    parent is on $z$'s run.
+  \end{enumerate}
+\end{itemize}
+
+Find $\bar{y}$ symmetrically.  Then:
+\[
+  z = \begin{cases} \bar{x} & \text{if } \bar{x} < \bar{y} \text{ (DFS order,
+  so $\bar{x}$ is higher in the tree)}, \\
+  \bar{y} & \text{otherwise.} \end{cases}
+\]
+
+Every step — bit operations on $A_x$ and $I(x)$, a table lookup on $L$, and a
+parent pointer --- is $O(1)$.
+
+\begin{center}
+\begin{tikzpicture}[
+  nd/.style={circle, draw=gray!50, fill=white,
+             minimum size=20pt, inner sep=0pt, font=\small\sffamily},
+  hi/.style={circle, draw=accent!80, fill=accent!18,
+             minimum size=20pt, inner sep=0pt, font=\small\sffamily\bfseries},
+  md/.style={circle, draw=teal!70, fill=teal!10,
+             minimum size=20pt, inner sep=0pt, font=\small\sffamily},
+  eg/.style={draw=gray!40, line width=0.8pt},
+  runedge/.style={draw=accent!60, line width=1.6pt},
+  runed2/.style={draw=teal!60!black, line width=1.6pt}
+]
+  % Schematic: z's run (highlighted), then x below with its run
+  \node[nd] at (3, 3.5) {};      % some ancestor
+  \node[hi] (z1) at (3, 2.5) {$z$};   % top of z's run
+  \node[hi] (z2) at (3, 1.5) {};       % middle of z's run
+  \node[hi] (xb) at (3, 0.5) {$\bar{x}$}; % bottom of z's run = xbar
+
+  \node[md] (w)  at (3,-0.5) {$w$};   % leader of run below z's run
+  \node[md]      at (3,-1.5) {};
+  \node[md] (x)  at (3,-2.5) {$x$};  % x itself
+
+  % Another branch for y
+  \node[hi] (yb) at (6, 0.5) {$\bar{y}$};
+  \node[md] (y)  at (6,-1.0) {$y$};
+
+  \draw[eg] (3,3.5) -- (z1);
+  \draw[runedge] (z1) -- (z2) -- (xb);
+  \draw[runed2] (xb) -- (w) -- (3,-1.5) -- (x);
+  \draw[runedge] (xb) -- (yb);
+  \draw[runed2] (yb) -- (y);
+
+  % Labels
+  \node[anchor=west, font=\footnotesize\sffamily, text=accent!80] at (3.6, 1.5)
+    {$z$'s run};
+  \node[anchor=west, align=left, font=\footnotesize\sffamily, text=teal!70!black] at (3.6,-1.5)
+    {run below,\\leader = $w$};
+  \draw[->, >=Stealth, accent!70, shorten >=4pt]
+    (3.6,-0.5) -- (w.east);
+  \node[font=\footnotesize\sffamily] at (4.8,-2.5)
+    {$\bar{x} = \mathrm{parent}(w)$};
+  \draw[->, >=Stealth, gray!60, shorten >=4pt]
+    (5.0,-2.3) to[bend right=20] (xb.east);
+\end{tikzpicture}
+\end{center}
+
+
+% ================================================================
+\section{The Full $O(1)$ LCA Algorithm}
+\label{sec:lca-algorithm}
+% ================================================================
+
+Putting the two theorems together:
+
+\begin{algorithm}[H]
+\caption{Constant-time LCA query}
+\label{alg:lca-query}
+\KwIn{Preprocessed tree $\mathcal{T}$; query nodes $x$ and $y$}
+\KwOut{$z = \mathrm{lca}(x,y)$}
+
+\BlankLine
+\textbf{Step 1.} Compute $b = \mathrm{lca}_{\mathcal{B}}(I(x), I(y))$ using the
+XOR formula \eqref{eq:lca-binary}.
+
+\BlankLine
+\textbf{Step 2.} (Theorem~\ref{thm:lca-2}) Compute $j = h(I(z))$:
+\begin{enumerate}[nosep, label=(\alph*)]
+  \item $M \leftarrow A_x \;\mathtt{AND}\; A_y$
+  \item Mask off bits below position $h(b)$: $M \leftarrow M \;\mathtt{AND}\;
+        \mathtt{MASK}(\geq h(b))$
+  \item $j \leftarrow \texttt{RIGHTMOST}(M)$
+\end{enumerate}
+
+\BlankLine
+\textbf{Step 3.} (Theorem~\ref{thm:lca-1}, for $x$) Find $\bar{x}$:
+\begin{enumerate}[nosep, label=(\alph*)]
+  \item $l \leftarrow \texttt{RIGHTMOST}(A_x)$
+  \item If $l = j$: set $\bar{x} \leftarrow x$.
+  \item Else ($l < j$):
+    \begin{itemize}[nosep]
+      \item $k \leftarrow \texttt{LEFTMOST}(A_x \;\mathtt{AND}\;
+            \mathtt{MASK}(\text{bits }<j))$
+      \item $I(w) \leftarrow (\,I(x) \;\mathtt{AND}\; \mathtt{MASK}(\text{bits }
+            \geq k)\,) \;\mathtt{OR}\; 2^{k-1}$
+      \item $w \leftarrow L(I(w))$
+      \item $\bar{x} \leftarrow \mathrm{parent}(w)$
+    \end{itemize}
+\end{enumerate}
+
+\BlankLine
+\textbf{Step 4.} Find $\bar{y}$ symmetrically (same procedure with $y$).
+
+\BlankLine
+\textbf{Step 5.} $z \leftarrow$ whichever of $\bar{x}$, $\bar{y}$ has the
+smaller DFS number.
+
+\BlankLine
+\textbf{Return} $z$.
+\end{algorithm}
+
+\begin{remark}
+$\mathcal{B}$ is never constructed.  \texttt{lca}$_{\mathcal{B}}$ is computed
+via the XOR formula using the integers $I(x)$ and $I(y)$.  The depth $d$ of
+$\mathcal{B}$ is simply $\lceil \log_2 n \rceil - 1$, a constant computed once.
+\end{remark}
+
+Every step of the query uses $O(1)$ bit operations plus $O(1)$ table lookups
+(for $L(\cdot)$, \texttt{LEFTMOST}, \texttt{RIGHTMOST}).  Together with the
+$O(n)$ preprocessing, we have proved Theorem~\ref{thm:harel-tarjan}.
+
+
+% ================================================================
+\section{Implementing Bit Operations in $O(1)$}
+\label{sec:bit-operations}
+% ================================================================
+
+We said \texttt{LEFTMOST} and \texttt{RIGHTMOST} are $O(1)$, but they are not
+part of standard arithmetic.  Here we explain how to implement them (and other
+non-standard operations) in $O(1)$ time using \emph{precomputed lookup tables}
+of total size $O(n)$.
+
+\subsection{Shifts are free}
+\label{sub:shifts-free}
+
+Shift left by $i$ multiplies by $2^i$.  Shift right by $i$ divides by $2^i$.
+Since the RAM model has $O(1)$ multiplication and division, shifts are free.
+
+\subsection{\texttt{LEFTMOST} via a table}
+\label{sub:leftmost-table}
+
+We want a table $\mathrm{LM}$ such that $\mathrm{LM}[x]$ = position of the most
+significant $1$-bit of the $\log n$-bit number $x$.
+
+\begin{itemize}[nosep]
+  \item The table has $2^{\log n} = n$ entries (one per possible $\log n$-bit
+        input).
+  \item Total space: $O(n)$.
+  \item Each lookup is a single array access: $O(1)$.
+\end{itemize}
+
+Build the table in $O(n)$ time by iterating over all $n$ possible inputs.
+Similarly for \texttt{RIGHTMOST}.
+
+\subsection{Masks via a precomputed array}
+\label{sub:masks}
+
+We need $\lceil \log_2 n \rceil$ masks: mask $i$ has $1$s at bit positions $\geq
+i$ and $0$s below.  These look like $11\cdots 1\,00\cdots 0$ with the boundary
+at position $i$.
+
+\begin{center}
+\begin{tikzpicture}[font=\small\ttfamily,
+  bit/.style={draw=gray!35, fill=gray!4,
+              minimum width=11pt, minimum height=13pt, inner sep=2pt,
+              font=\tiny\ttfamily},
+  one/.style={draw=accent!60, fill=accent!10,
+              minimum width=11pt, minimum height=13pt, inner sep=2pt,
+              font=\tiny\ttfamily}]
+  \node[anchor=east, font=\small\sffamily] at (-0.1, 0) {$\mathtt{MASK}(\geq 3)$};
+  % bits 1 and 2 are zero, bits 3 and 4 are one
+  \node[bit] at (0.6, 0) {0}; \node[font=\tiny\sffamily\color{gray!55}] at (0.6,-0.45) {1};
+  \node[bit] at (1.2, 0) {0}; \node[font=\tiny\sffamily\color{gray!55}] at (1.2,-0.45) {2};
+  \node[one] at (1.8, 0) {1}; \node[font=\tiny\sffamily\color{gray!55}] at (1.8,-0.45) {3};
+  \node[one] at (2.4, 0) {1}; \node[font=\tiny\sffamily\color{gray!55}] at (2.4,-0.45) {4};
+\end{tikzpicture}
+\end{center}
+
+Precompute all $\lceil \log n \rceil$ masks once.  Space $O(\log n)$, time to
+build $O(\log n)$.  Each lookup is $O(1)$.
+
+\subsection{Binary operations (XOR, AND, OR) via split tables}
+\label{sub:split-tables}
+
+We need $O(1)$ time for XOR, AND, OR on $\log n$-bit inputs.  The naïve idea —
+a table indexed by both inputs — would have $n^2$ entries (one for each pair of
+$\log n$-bit numbers).  That is $O(n^2)$ space, far too much.
+
+\medskip
+\noindent\textbf{The split trick.}  Split each $\log n$-bit input $x$ into two
+halves:
+\[
+  x = x_{\text{hi}} \cdot 2^{\lfloor\log n / 2\rfloor} + x_{\text{lo}},
+\]
+where $x_{\text{hi}}$ and $x_{\text{lo}}$ are each $\lfloor \log n / 2 \rfloor$-bit
+numbers.
+
+\begin{itemize}[nosep]
+  \item Build a table $T_{\text{hi}}$ for the operation applied to the high
+        halves, and $T_{\text{lo}}$ for the low halves.
+  \item Each table has $\sqrt{n} \times \sqrt{n} = n$ entries (two
+        $\frac{1}{2}\log n$-bit inputs).
+  \item The full result: $T_{\text{hi}}[x_{\text{hi}}, y_{\text{hi}}]$
+        shifted left and OR-ed with $T_{\text{lo}}[x_{\text{lo}}, y_{\text{lo}}]$.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily]
+  % Show splitting
+  \node[draw=gray!40, fill=gray!5, rounded corners=3pt,
+        minimum width=5cm, minimum height=0.6cm] (x) at (0, 0)
+    {\texttt{\phantom{xxx}$x_{\text{hi}}$\phantom{xxx}} |
+     \texttt{\phantom{xxx}$x_{\text{lo}}$\phantom{xxx}}};
+  \node[below=0.1pt of x, font=\tiny\sffamily\color{gray!60}]
+    {$\lfloor\log n/2\rfloor$ bits \quad|\quad $\lfloor\log n/2\rfloor$ bits};
+
+  % Two sub-tables
+  \node[draw=teal!60!black, fill=teal!6, rounded corners=3pt,
+        minimum width=1.8cm, minimum height=0.6cm] (thi) at (-1.8, -1.4)
+    {$T_{\text{hi}}$};
+  \node[draw=violet!60!black, fill=violet!5, rounded corners=3pt,
+        minimum width=1.8cm, minimum height=0.6cm] (tlo) at (1.8, -1.4)
+    {$T_{\text{lo}}$};
+  \node[font=\tiny\sffamily, text=teal!70!black, below=2pt] at (thi.south)
+    {$\sqrt{n}\times\sqrt{n}$ entries};
+  \node[font=\tiny\sffamily, text=violet!70!black, below=2pt] at (tlo.south)
+    {$\sqrt{n}\times\sqrt{n}$ entries};
+
+  % Result
+  \node[draw=accent!70, fill=accent!8, rounded corners=3pt,
+        minimum width=3cm, minimum height=0.6cm] (res) at (0, -3.0)
+    {result \quad ($O(1)$ shift + OR)};
+
+  \draw[->, >=Stealth, gray!60] (x.south west) to[bend right=10] (thi.north);
+  \draw[->, >=Stealth, gray!60] (x.south east) to[bend left=10]  (tlo.north);
+  \draw[->, >=Stealth, gray!60] (thi.south) to[bend right=10] (res.north west);
+  \draw[->, >=Stealth, gray!60] (tlo.south) to[bend left=10]  (res.north east);
+\end{tikzpicture}
+\end{center}
+
+Each table has $O(n)$ entries; building them takes $O(n)$ time.  Each query uses
+$O(1)$ operations.  Build one pair of tables per operation (XOR, AND, OR, etc.).
+
+\begin{remark}
+The same split technique applies to any binary operation on $\log n$-bit words.
+The total space across all tables is $O(n)$, which is dominated by the space for
+the tree itself.
+\end{remark}
+
+\subsection{Summary}
+\label{sub:bit-ops-summary}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lll}
+  \toprule
+  \textbf{Operation} & \textbf{Implementation} & \textbf{Space} \\
+  \midrule
+  \texttt{SHIFT LEFT/RIGHT} & multiply/divide (free in RAM) & --- \\
+  \texttt{LEFTMOST}, \texttt{RIGHTMOST} & lookup table of size $n$ & $O(n)$ \\
+  \texttt{MASK}($i$) & precomputed array of $\lceil\log n\rceil$ masks & $O(\log n)$ \\
+  \texttt{XOR}, \texttt{AND}, \texttt{OR} & split-table with $\sqrt{n}\times\sqrt{n}$ entries & $O(n)$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+All operations run in $O(1)$ time after $O(n)$ preprocessing.  The preprocessing
+of the bit-operation tables is \emph{subsumed} by the $O(n)$ preprocessing of
+the tree, so the overall complexity is as stated in Theorem~\ref{thm:harel-tarjan}.
+
+\begin{exercise}
+\label{ex:lca-example}
+Consider the 10-node tree of \cref{sub:dfs-numbering}.  Trace through the
+constant-time query algorithm to compute $\mathrm{lca}(3, 10)$.  At each step,
+identify which bit operation is performed and on which values.
+\end{exercise}
+
+\begin{exercise}
+\label{ex:lca-correctness}
+Prove that the algorithm of \cref{alg:lca-query} correctly outputs
+$\mathrm{lca}(x,y)$ by verifying both cases of Step~3 (when $l = j$ and when
+$l < j$).
+\end{exercise}

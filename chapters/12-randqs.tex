@@ -1,0 +1,537 @@
+% ================================================================
+%  Chapter section: Randomized QuickSort (RandQS)
+%  Lecture 13: first concrete Las Vegas algorithm
+% ================================================================
+
+\section{Randomized QuickSort}
+\label{sec:randqs}
+
+Our first concrete randomized algorithm is a one-line twist on a classic:
+QuickSort with a randomly chosen pivot.  We will show that its expected
+running time is $\Oh{n \log n}$, and --- crucially --- that this bound holds
+\emph{for every input}, not just a uniformly random one.
+
+This is the canonical ``randomness washes the adversary out'' story.  The
+algorithm is almost identical to deterministic QuickSort, yet the analysis
+changes character completely.
+
+
+% ================================================================
+\subsection{QuickSort, briefly}
+\label{sub:qs-recap}
+% ================================================================
+
+QuickSort is a divide-and-conquer algorithm.  On an input array $S$ of $n$
+distinct numbers:
+
+\begin{enumerate}[nosep, leftmargin=*]
+  \item Pick a \emph{pivot} element $y \in S$.
+  \item Partition the remaining elements into $S_1 = \{x \in S : x < y\}$
+        and $S_2 = \{x \in S : x > y\}$.  This takes $\Theta(n)$ comparisons.
+  \item Recursively sort $S_1$ and $S_2$, and output $\textsf{sort}(S_1),
+        y, \textsf{sort}(S_2)$.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=1cm, y=-1cm,
+  arr/.style={rectangle, draw=gray!60, minimum height=0.45cm, inner sep=0pt},
+  pv/.style={rectangle, draw=accent, fill=accent!15, minimum height=0.45cm,
+             minimum width=0.45cm, inner sep=0pt},
+  lt/.style={rectangle, draw=gray!60, fill=orange!12, minimum height=0.45cm, inner sep=0pt},
+  gt/.style={rectangle, draw=gray!60, fill=teal!12, minimum height=0.45cm, inner sep=0pt}]
+  % Top array
+  \node[arr, minimum width=7cm] (A) at (0,0) {};
+  \node[font=\footnotesize\sffamily, text=gray!65, anchor=south]
+       at ([yshift=2pt]A.north) {input $S$ of size $n$};
+  \draw[-{Latex[length=4pt]}] (0,0.3) -- (0,1.1);
+  \node[font=\footnotesize\sffamily\bfseries, text=accent] at (0.7,0.7) {pivot $y$};
+
+  % Partition result
+  \node[lt, minimum width=3cm] (L) at (-2, 1.7) {$S_1 \;(<y)$};
+  \node[pv, minimum width=0.6cm] (P) at (0, 1.7) {$y$};
+  \node[gt, minimum width=3cm] (G) at (2, 1.7) {$S_2 \;(>y)$};
+  \node[font=\footnotesize\sffamily, text=gray!65, anchor=south]
+       at ([yshift=18pt]P.north) {};
+  \node[font=\footnotesize\sffamily, text=gray!65, below=1pt of L.south]
+       {$|S_1| = p$};
+  \node[font=\footnotesize\sffamily, text=gray!65, below=1pt of G.south]
+       {$|S_2| = q$};
+\end{tikzpicture}
+\end{center}
+
+\medskip
+
+The recurrence for the number of comparisons is
+\[
+  T(n) \;=\; T(p) + T(q) + \Theta(n),
+  \qquad p + q = n - 1.
+\]
+
+\paragraph{The worst case.}  When the pivot is consistently the smallest (or
+largest) element, $p = 0$ and $q = n-1$ (or vice versa).  The recursion tree
+degenerates into a long chain:
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=14pt,
+             inner sep=0pt}]
+  \node[nd] (a) at (0,0) {};
+  \node[nd] (b) at (0.6,-0.8) {};
+  \node[nd] (c) at (1.2,-1.6) {};
+  \node[nd] (d) at (1.8,-2.4) {};
+  \draw[gray!55] (a) -- (b) -- (c) -- (d);
+  \node[font=\footnotesize\sffamily, text=gray!60, anchor=west] at (a.east) {~size $n$};
+  \node[font=\footnotesize\sffamily, text=gray!60, anchor=west] at (b.east) {~size $n-1$};
+  \node[font=\footnotesize\sffamily, text=gray!60, anchor=west] at (c.east) {~size $n-2$};
+  \node[font=\footnotesize\sffamily, text=gray!60, anchor=west] at (d.east) {~$\cdots$};
+\end{tikzpicture}
+\end{center}
+
+The total work is $\Theta(n) + \Theta(n-1) + \cdots + \Theta(1) = \Theta(n^2)$.
+This is what happens on an already-sorted input when the pivot is chosen as
+the first element.
+
+\paragraph{The average case (classical).}  Classical textbooks prove the
+$\Oh{n \log n}$ bound under the assumption that the input is a \emph{uniformly
+random permutation}.  But that is a statement about \emph{the input}; if the
+input isn't uniform, the bound doesn't apply.  We want to avoid this
+dependence.
+
+
+% ================================================================
+\subsection{The algorithm: RandQS}
+\label{sub:randqs-algorithm}
+% ================================================================
+
+The fix is a single line: pick the pivot \emph{uniformly at random}, from
+inside the algorithm, rather than trusting whatever position the input
+happened to place it at.
+
+\begin{algorithm}[H]
+\caption{RandQS}
+\label{alg:randqs}
+\KwIn{a set $S$ of $n$ distinct numbers}
+\KwOut{the elements of $S$ in increasing order}
+\If{$|S| \le 1$}{\Return $S$\;}
+Pick $y \in S$ uniformly at random\tcp*[r]{$\log_2 |S|$ random bits}
+$S_1 \gets \{x \in S : x < y\}$\;
+$S_2 \gets \{x \in S : x > y\}$\;
+\Return $\textsf{RandQS}(S_1),\; y,\; \textsf{RandQS}(S_2)$\;
+\end{algorithm}
+
+\aside{If the input can contain duplicates, replace each element $s_i$ by the
+pair $\langle s_i, i \rangle$ and compare pairs lexicographically.  This
+breaks ties without changing the output order --- the $n$ pairs are distinct
+by construction.}
+
+The code is almost identical to deterministic QuickSort.  The difference is
+that the pivot choice is a random variable, and so is the resulting recursion
+tree.  Two runs on the same input can look completely different.
+
+What we will show:
+
+\begin{theorem}[RandQS expected comparisons]
+\label{thm:randqs}
+For every input of size $n$, the expected number of comparisons performed by
+\Cref{alg:randqs} is at most $2 n H_n \in \Oh{n \log n}$, where
+$H_n = \sum_{k=1}^{n} 1/k$ is the $n$-th harmonic number.
+\end{theorem}
+
+The proof is a beautiful application of the indicator-plus-linearity recipe
+from the previous section.
+
+
+% ================================================================
+\subsection{Setting up the analysis}
+\label{sub:randqs-setup}
+% ================================================================
+
+Fix an input and let $S^{(1)} < S^{(2)} < \cdots < S^{(n)}$ be its elements in
+sorted order --- the ``true'' output.  Define, for every pair $i < j$:
+
+\[
+  X_{ij} \;=\; \begin{cases} 1 & \text{if } S^{(i)} \text{ and } S^{(j)} \text{ are compared
+  at some point during the run,} \\ 0 & \text{otherwise.} \end{cases}
+\]
+
+A few observations are in order.
+
+\paragraph{Comparisons only happen against the pivot.}  In one partition step,
+the current pivot is compared against every other element in the current
+subproblem.  No two non-pivot elements are ever compared.  So $S^{(i)}$ and
+$S^{(j)}$ are compared at most once in the entire run --- exactly when one of
+them is the pivot and the other is in the same subproblem.
+
+\paragraph{The total comparison count.}  The total number of comparisons is
+therefore
+\[
+  \text{Comparisons} \;=\; \sum_{i<j} X_{ij}.
+\]
+
+\paragraph{Linearity of expectation.}  Taking expectations on both sides:
+\[
+  \mathbb{E}[\text{Comparisons}]
+  \;=\; \mathbb{E}\!\left[\sum_{i<j} X_{ij}\right]
+  \;=\; \sum_{i<j} \mathbb{E}[X_{ij}]
+  \;=\; \sum_{i<j} \Pr[X_{ij} = 1],
+\]
+using $\mathbb{E}[\text{indicator}] = \Pr[\text{event}]$.
+
+The only thing left is to compute each $p_{ij} := \Pr[X_{ij} = 1]$.
+
+
+% ================================================================
+\subsection{Computing $p_{ij}$}
+\label{sub:p-ij}
+% ================================================================
+
+Here comes the slick part.  Consider the elements $S^{(i)}, S^{(i+1)}, \ldots,
+S^{(j)}$ --- the sorted interval from position $i$ to position $j$.  There are
+exactly $j - i + 1$ of them.
+
+\begin{observation}
+\label{obs:when-compared}
+$S^{(i)}$ and $S^{(j)}$ are compared \emph{if and only if} one of them is the
+\emph{first} element of $\{S^{(i)}, S^{(i+1)}, \ldots, S^{(j)}\}$ to be picked
+as a pivot.
+\end{observation}
+
+To see why, follow the sequence of pivots.  As long as no element of this
+block has been chosen, the block stays intact (none of its elements compares
+to another).  The moment some element of the block becomes the pivot:
+
+\begin{itemize}[nosep, leftmargin=*]
+  \item If the first such pivot is $S^{(i)}$ or $S^{(j)}$, then in that
+        partition step it is compared against every other element of the
+        block, including the other endpoint --- so $S^{(i)}$ and $S^{(j)}$ are
+        compared.  $X_{ij} = 1$.
+  \item If the first such pivot is some interior $S^{(k)}$ with $i < k < j$,
+        then $S^{(i)}$ goes into the ``$<$'' recursion and $S^{(j)}$ into the
+        ``$>$'' recursion.  They live in different subproblems from now on,
+        and can \emph{never} be compared.  $X_{ij} = 0$.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=0.9cm, y=-0.9cm,
+  el/.style={circle, draw=gray!55, fill=white, minimum size=14pt, inner sep=0pt,
+             font=\scriptsize\sffamily},
+  hi/.style={circle, draw=accent, fill=accent!15, minimum size=14pt, inner sep=0pt,
+             font=\scriptsize\sffamily\bfseries},
+  mid/.style={circle, draw=orange!70!black, fill=orange!15, minimum size=14pt,
+              inner sep=0pt, font=\scriptsize\sffamily\bfseries}]
+  % row 1: i is the first chosen
+  \node[font=\footnotesize\sffamily, text=accent!60!black, anchor=east]
+       at (-0.3, 0) {case $X_{ij}{=}1$:};
+  \node[hi]  (i1) at (0,0) {$i$};
+  \node[el]  at (1,0) {};
+  \node[el]  at (2,0) {};
+  \node[el]  at (3,0) {};
+  \node[el]  (j1) at (4,0) {$j$};
+  \draw[accent, decorate, decoration={brace, amplitude=3pt, raise=3pt}]
+       (i1.north) -- (j1.north);
+  \node[font=\scriptsize\sffamily, text=accent!60!black]
+       at (2,-0.5) {$i$ picked first $\Rightarrow$ compared with all others};
+
+  % row 2: interior picked first
+  \node[font=\footnotesize\sffamily, text=orange!60!black, anchor=east]
+       at (-0.3, 2) {case $X_{ij}{=}0$:};
+  \node[el]  (i2) at (0,2) {$i$};
+  \node[el]  at (1,2) {};
+  \node[mid] at (2,2) {};
+  \node[el]  at (3,2) {};
+  \node[el]  (j2) at (4,2) {$j$};
+  \draw[orange!70!black, decorate, decoration={brace, amplitude=3pt, raise=3pt}]
+       (i2.north) -- (j2.north);
+  \node[font=\scriptsize\sffamily, text=orange!60!black]
+       at (2,2.5) {interior picked first $\Rightarrow$ $i$ and $j$ split apart};
+\end{tikzpicture}
+\end{center}
+
+So $\Pr[X_{ij} = 1]$ is the probability that, among the $j - i + 1$ elements
+of the block, \emph{the first one chosen as a pivot} is either $S^{(i)}$ or
+$S^{(j)}$.
+
+\begin{observation}
+\label{obs:uniform-first}
+Each element of the block $\{S^{(i)}, \ldots, S^{(j)}\}$ is \emph{equally
+likely} to be the first one chosen as a pivot.
+\end{observation}
+
+Why?  The algorithm's pivot choice at each level is uniform over the current
+subproblem.  The block $\{S^{(i)}, \ldots, S^{(j)}\}$ is always contained in
+some single subproblem until the first block-element is picked; conditional on
+being inside that subproblem, each block-element is equally likely to be the
+first selected among them.  The formal argument uses the exchangeability of
+random pivots; intuitively, by symmetry, no element of the block is
+privileged.
+
+Therefore:
+\[
+  p_{ij} \;=\; \Pr[X_{ij} = 1]
+         \;=\; \frac{\#\{S^{(i)}, S^{(j)}\}}{\#\{S^{(i)}, \ldots, S^{(j)}\}}
+         \;=\; \frac{2}{j - i + 1}.
+\]
+
+
+% ================================================================
+\subsection{Summing up}
+\label{sub:randqs-sum}
+% ================================================================
+
+We can now bound the expected total comparisons:
+
+\[
+  \mathbb{E}[\text{Comparisons}]
+  \;=\; \sum_{i=1}^{n-1} \sum_{j=i+1}^{n} p_{ij}
+  \;=\; \sum_{i=1}^{n-1} \sum_{j=i+1}^{n} \frac{2}{j - i + 1}.
+\]
+
+Reparametrize the inner sum with $k = j - i + 1$:
+
+\[
+  \sum_{j = i+1}^{n} \frac{2}{j-i+1}
+  \;=\; \sum_{k=2}^{n-i+1} \frac{2}{k}
+  \;\le\; 2 \sum_{k=1}^{n} \frac{1}{k}
+  \;=\; 2 H_n.
+\]
+
+Plugging back in,
+
+\[
+  \mathbb{E}[\text{Comparisons}]
+  \;\le\; \sum_{i=1}^{n-1} 2 H_n
+  \;\le\; 2 n H_n.
+\]
+
+This is \Cref{thm:randqs}.  The only step left is to recall why $H_n \in
+\Th{\log n}$.
+
+
+% ================================================================
+\subsection{Harmonic numbers: $H_n = \Theta(\log n)$}
+\label{sub:harmonic}
+% ================================================================
+
+The bound
+\[
+  H_n \;=\; 1 + \tfrac{1}{2} + \tfrac{1}{3} + \cdots + \tfrac{1}{n}
+\]
+is estimated by grouping terms in powers of two.
+
+\paragraph{Upper bound.}  Group terms as
+\[
+  1 \;+\; \underbrace{\tfrac{1}{2}}_{= 1/2}
+    \;+\; \underbrace{\tfrac{1}{3} + \tfrac{1}{4}}_{\le 2 \cdot 1/2\,=\,1}
+    \;+\; \underbrace{\tfrac{1}{5} + \cdots + \tfrac{1}{8}}_{\le 4 \cdot 1/4 \,=\, 1}
+    \;+\; \cdots
+\]
+Each group of $2^i$ consecutive terms contributes at most $1$.  There are
+$\lceil \log_2 n \rceil$ such groups, so $H_n \le 1 + \log_2 n$.
+
+\paragraph{Lower bound.}  Group analogously but bound from below:
+\[
+  \underbrace{\tfrac{1}{3} + \tfrac{1}{4}}_{\ge 2 \cdot 1/4 \,=\, 1/2}
+  \;+\;\underbrace{\tfrac{1}{5} + \cdots + \tfrac{1}{8}}_{\ge 4 \cdot 1/8 \,=\, 1/2}
+  \;+\; \cdots
+\]
+Each group contributes at least $1/2$, giving $H_n \ge \tfrac{1}{2}\log_2 n$
+(for $n$ a power of two; the general case loses at most a constant).
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=1cm, y=1cm,
+  bar/.style={rectangle, draw=gray!55, fill=gray!8, minimum height=0.5cm, inner sep=0pt}]
+  % draw bars representing groups
+  \node[bar, minimum width=1cm, fill=accent!10] (g0) at (0.5, 0) {};
+  \node[bar, minimum width=1cm, fill=accent!12] (g1) at (1.5, 0) {};
+  \node[bar, minimum width=2cm, fill=accent!14] (g2) at (3.0, 0) {};
+  \node[bar, minimum width=4cm, fill=accent!16] (g3) at (6.0, 0) {};
+
+  \node[font=\scriptsize\sffamily] at (0.5, 0) {$1$};
+  \node[font=\scriptsize\sffamily] at (1.5, 0) {$\tfrac{1}{2}$};
+  \node[font=\scriptsize\sffamily] at (3.0, 0) {$\tfrac{1}{3}{+}\tfrac{1}{4}$};
+  \node[font=\scriptsize\sffamily] at (6.0, 0) {$\tfrac{1}{5}{+}\tfrac{1}{6}{+}\tfrac{1}{7}{+}\tfrac{1}{8}$};
+
+  \node[font=\scriptsize\sffamily, text=gray!55, below=3pt of g0] {$\le 1$};
+  \node[font=\scriptsize\sffamily, text=gray!55, below=3pt of g1] {$\le 1/2$};
+  \node[font=\scriptsize\sffamily, text=gray!55, below=3pt of g2] {$\le 1$};
+  \node[font=\scriptsize\sffamily, text=gray!55, below=3pt of g3] {$\le 1$};
+
+  \node[font=\footnotesize\sffamily, text=gray!60, anchor=west]
+       at (8.2, 0) {$\cdots\; \log_2 n$ groups};
+\end{tikzpicture}
+\end{center}
+
+\medskip
+
+\noindent Combining: $H_n = \Th{\log n}$, hence
+\[
+  \mathbb{E}[\text{Comparisons}] \;\le\; 2 n H_n \;\in\; \Oh{n \log n}.
+\]
+
+
+% ================================================================
+\subsection{A worked example: two runs, two trees}
+\label{sub:randqs-example}
+% ================================================================
+
+Let us take $S = (5, 3, 8, 1, 7)$ and run RandQS twice with different (but
+specific) pivot sequences, to see concretely how the randomness reshapes the
+recursion tree --- and therefore the work done --- on the \emph{same input}.
+
+\begin{example}[Two RandQS runs on the same input]
+\label{ex:randqs-two-runs}
+The sorted version of the input is $S^{(1)}{=}1, S^{(2)}{=}3, S^{(3)}{=}5,
+S^{(4)}{=}7, S^{(5)}{=}8$.
+
+\paragraph{Run A: lucky pivots.}  Suppose the random stream makes us pick the
+pivot~$5$ first, then~$3$ in the left subproblem, then~$8$ in the right.
+The recursion tree is almost balanced:
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  pv/.style={circle, draw=accent, fill=accent!15, minimum size=18pt,
+             inner sep=0pt, font=\footnotesize\sffamily\bfseries},
+  lf/.style={rectangle, draw=gray!55, fill=gray!5, minimum height=15pt,
+             inner sep=3pt, font=\scriptsize\ttfamily},
+  eg/.style={draw=gray!55, line width=0.5pt},
+  cost/.style={font=\scriptsize\sffamily, text=orange!60!black}]
+  \node[pv] (r) at (0, 0) {$5$};
+  \node[lf, below left=0.9cm and 1.1cm of r] (L) {\{3,1\}};
+  \node[lf, below right=0.9cm and 1.1cm of r] (R) {\{8,7\}};
+  \node[pv, below=0.8cm of L] (L2) {$3$};
+  \node[pv, below=0.8cm of R] (R2) {$8$};
+  \node[lf, below left=0.8cm and 0.4cm of L2] {\{1\}};
+  \node[lf, below right=0.8cm and 0.4cm of L2] {\{\,\}};
+  \node[lf, below left=0.8cm and 0.4cm of R2] {\{7\}};
+  \node[lf, below right=0.8cm and 0.4cm of R2] {\{\,\}};
+  \draw[eg] (r) -- (L); \draw[eg] (r) -- (R);
+  \draw[eg] (L) -- (L2); \draw[eg] (R) -- (R2);
+  \draw[eg] (L2) -- ++(-0.6, -0.8); \draw[eg] (L2) -- ++(0.6, -0.8);
+  \draw[eg] (R2) -- ++(-0.6, -0.8); \draw[eg] (R2) -- ++(0.6, -0.8);
+  % costs
+  \node[cost, right=3pt of r] {$4$ comps};
+  \node[cost, right=3pt of L2] {$1$};
+  \node[cost, right=3pt of R2] {$1$};
+  % total
+  \node[font=\footnotesize\sffamily\bfseries, text=accent, below=2cm of r]
+       {total: $4 + 1 + 1 = 6$ comparisons};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Run B: unlucky pivots.}  Same input.  Now the random stream picks
+pivot~$1$ first (the smallest), then~$5$, then~$8$.  The tree is skinnier:
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  pv/.style={circle, draw=orange!70!black, fill=orange!15, minimum size=18pt,
+             inner sep=0pt, font=\footnotesize\sffamily\bfseries},
+  lf/.style={rectangle, draw=gray!55, fill=gray!5, minimum height=15pt,
+             inner sep=3pt, font=\scriptsize\ttfamily},
+  eg/.style={draw=gray!55, line width=0.5pt},
+  cost/.style={font=\scriptsize\sffamily, text=orange!60!black}]
+  \node[pv] (r) at (0, 0) {$1$};
+  \node[lf, below left=0.8cm and 1.0cm of r] {\{\,\}};
+  \node[lf, below right=0.8cm and 1.0cm of r] (R) {\{5,3,8,7\}};
+  \node[pv, below=0.7cm of R] (R2) {$5$};
+  \node[lf, below left=0.8cm and 0.5cm of R2] {\{3\}};
+  \node[lf, below right=0.8cm and 0.5cm of R2] (RR) {\{8,7\}};
+  \node[pv, below=0.7cm of RR] (R3) {$8$};
+  \node[lf, below left=0.7cm and 0.2cm of R3] {\{7\}};
+  \node[lf, below right=0.7cm and 0.2cm of R3] {\{\,\}};
+  \draw[eg] (r) -- ++(-1.0, -0.8); \draw[eg] (r) -- (R);
+  \draw[eg] (R) -- (R2);
+  \draw[eg] (R2) -- ++(-0.5, -0.8); \draw[eg] (R2) -- (RR);
+  \draw[eg] (RR) -- (R3);
+  \draw[eg] (R3) -- ++(-0.4, -0.7); \draw[eg] (R3) -- ++(0.4, -0.7);
+  \node[cost, right=3pt of r] {$4$ comps};
+  \node[cost, right=3pt of R2] {$3$};
+  \node[cost, right=3pt of R3] {$1$};
+  \node[font=\footnotesize\sffamily\bfseries, text=orange!60!black, below=2.8cm of r]
+       {total: $4 + 3 + 1 = 8$ comparisons};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{What the theorem promises.}  Both runs are valid executions of the
+same algorithm on the same input.  Neither run is an ``average-case'' claim;
+the input is fixed, the randomness is inside the algorithm.  The theorem says
+that if we average over \emph{all} pivot sequences weighted by their
+probabilities, the expected comparison count is bounded by
+\[
+  2 n H_n \;=\; 2 \cdot 5 \cdot H_5 \;=\; 10 \cdot \!\left(1 + \tfrac{1}{2} + \tfrac{1}{3} + \tfrac{1}{4} + \tfrac{1}{5}\right) \;\approx\; 22.83.
+\]
+
+Both of our specific runs ($6$ and $8$ comparisons) come in well under this
+bound --- Run~A because we got lucky, Run~B because even ``unlucky'' on
+$n = 5$ isn't very unlucky.  For larger $n$ the worst runs climb toward
+$\Theta(n^2)$, but their probabilities shrink correspondingly; the expected
+cost stays $\Oh{n \log n}$.
+\end{example}
+
+
+% ================================================================
+\subsection{What we have (and have not) shown}
+\label{sub:randqs-meaning}
+% ================================================================
+
+\begin{remark}[Every input, not just random ones]
+\label{rem:randqs-every-input}
+The bound $2 n H_n$ makes no assumption on the input.  An already-sorted
+array, a reverse-sorted array, an adversarially-chosen array --- for every
+single one of them, RandQS performs $\Oh{n \log n}$ comparisons in
+expectation.  The randomness is entirely inside the algorithm, and the
+adversary cannot see it.  This is the payoff we advertised in
+\Cref{sub:expected-vs-average}.
+\end{remark}
+
+\begin{remark}[Expected vs worst case]
+\label{rem:randqs-worst-case}
+RandQS can still have a bad run.  It is possible, with exponentially small
+probability, for it to take $\Theta(n^2)$ time.  The \emph{expected} time is
+$\Oh{n \log n}$; concentration results (Chernoff-style) show that the actual
+time is close to this expectation with very high probability.  We won't prove
+them here.
+\end{remark}
+
+\begin{remark}[Random bits spent]
+\label{rem:randqs-bits}
+Every pivot choice costs $\lceil \log_2 |S_{\text{sub}}| \rceil \le \lceil
+\log_2 n \rceil$ random bits, and RandQS makes $n$ pivot choices in total, so
+it uses $\Oh{n \log n}$ random bits.  We treat bits as free here, but this is
+the right quantity to track if we ever want to be frugal with randomness.
+\end{remark}
+
+\begin{exercise}
+\label{ex:randqs-small}
+Run RandQS by hand on the input $S = (3, 1, 4, 1, 5, 9, 2, 6)$.  (Break ties
+by position as described above.)
+\begin{enumerate}[label=(\alph*)]
+  \item Fix a specific sequence of pivot choices and trace the recursion
+        tree.
+  \item Count the total number of comparisons and compare to $2 n H_n$.
+  \item Repeat with a different pivot sequence.  How much does the
+        comparison count vary?
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:randqs-ij-probability}
+\begin{enumerate}[label=(\alph*)]
+  \item What is $\Pr[X_{1,n} = 1]$ for an input of size $n$?  Interpret
+        your answer: how likely is the smallest element to be compared
+        directly against the largest?
+  \item What is $\Pr[X_{i,i+1} = 1]$?  Why does this make sense?
+  \item Without computing the full expectation, argue that
+        $\sum_j \Pr[X_{i,j} = 1]$ is $\Th{\log n}$ for every fixed $i$.
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:randqs-median}
+Consider a variant of RandQS that picks the \emph{median-of-three} (pick three
+elements uniformly at random, use their median as the pivot).
+\begin{enumerate}[label=(\alph*)]
+  \item Why should this give smaller constants than vanilla RandQS?
+  \item Does the asymptotic $\Oh{n \log n}$ bound change?
+  \item Can the worst case still be $\Theta(n^2)$?
+\end{enumerate}
+\end{exercise}

@@ -92,6 +92,13 @@ footer.footer { display: none !important; }
     <a class="aa-sidebar-link" href="notebooks/05-suffix-structures.html">Suffix Structures</a>
     <a class="aa-sidebar-link" href="notebooks/06-algorithm-comparison.html">Comparison</a>
     <a class="aa-sidebar-link" href="notebooks/07-keyword-tree.html">Keyword Tree</a>
+    <a class="aa-sidebar-link" href="notebooks/08-rabin-karp.html">Rabin-Karp</a>
+    <a class="aa-sidebar-link" href="notebooks/09-shift-and.html">Shift-And</a>
+    <div style="height:1px; background:rgba(255,255,255,0.08); margin:8px 0;"></div>
+    <div class="aa-sidebar-label">Advanced Topics</div>
+    <a class="aa-sidebar-link" href="notebooks/10-landau-vishkin.html">Landau-Vishkin</a>
+    <a class="aa-sidebar-link" href="notebooks/11-randomized-intro.html">Randomized Intro</a>
+    <a class="aa-sidebar-link" href="notebooks/12-randqs.html">RandQS</a>
     <div style="height:1px; background:rgba(255,255,255,0.08); margin:8px 0;"></div>
     <a class="aa-sidebar-link active" href="notes.html">Lecture Notes</a>
   </nav>

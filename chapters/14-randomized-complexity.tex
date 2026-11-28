@@ -1,0 +1,206 @@
+% ================================================================
+%  Chapter section: Randomized Complexity
+%  Lecture 16: probabilistic computation and randomized classes
+% ================================================================
+
+\section{Randomized Complexity Classes}
+\label{sec:randomized-complexity}
+
+The formal model in \Cref{sec:prob-turing} tells us how to view a
+probabilistic computation: fix the input, then let the random bits choose a
+path in the computation tree.  Complexity classes ask a sharper question:
+how much error are we willing to tolerate, and on which inputs?
+
+From now on we restrict attention to \emph{decision problems}.  A decision
+problem is a language $L \subseteq \Sigma^\star$; on input $x$, the algorithm
+must decide whether $x\in L$.
+
+
+% ================================================================
+\subsection{Computation paths and error}
+\label{sub:paths-and-error}
+% ================================================================
+
+Let $M$ be a probabilistic polynomial-time machine.  On an input $x$ of
+length $n$, suppose $M$ uses at most $r(n)$ random bits.  Then its computation
+tree has at most $2^{r(n)}$ leaves, one for each bit string
+$\rho\in\{0,1\}^{r(n)}$.
+
+For a fixed $x$, the machine is correct on some random strings and wrong on
+others.  The error probability is just the fraction of bad leaves:
+\[
+  \Pr_\rho[M(x;\rho)\text{ is wrong}]
+  =
+  \frac{|\{\rho : M(x;\rho)\text{ is wrong}\}|}{2^{r(n)}}.
+\]
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=16pt, inner sep=0pt},
+  good/.style={circle, draw=accent, fill=accent!12, minimum size=16pt, inner sep=0pt},
+  bad/.style={circle, draw=orange!70!black, fill=orange!12, minimum size=16pt, inner sep=0pt}]
+  \node[nd] (r) at (3,2.6) {};
+  \node[nd] (a) at (1.5,1.6) {};
+  \node[nd] (b) at (4.5,1.6) {};
+  \node[good] (aa) at (0.6,0.6) {\checkmark};
+  \node[bad] (ab) at (2.4,0.6) {$\times$};
+  \node[good] (ba) at (3.6,0.6) {\checkmark};
+  \node[good] (bb) at (5.4,0.6) {\checkmark};
+  \draw[gray!60] (r) -- node[midway,left] {$0$} (a);
+  \draw[gray!60] (r) -- node[midway,right] {$1$} (b);
+  \draw[gray!60] (a) -- (aa);
+  \draw[gray!60] (a) -- (ab);
+  \draw[gray!60] (b) -- (ba);
+  \draw[gray!60] (b) -- (bb);
+  \node[font=\scriptsize\sffamily, text=gray!55] at (3,0)
+       {for one fixed input, random bits select a leaf};
+\end{tikzpicture}
+\end{center}
+
+This leaf-counting picture is the right way to separate one-sided and
+two-sided error.
+
+
+% ================================================================
+\subsection{One-sided error: RP and co-RP}
+\label{sub:rp-corp}
+% ================================================================
+
+\begin{definition}[$\mathbf{RP}$]
+\label{def:rp}
+A language $L$ is in $\mathbf{RP}$ if there is a randomized polynomial-time
+algorithm $M$ such that:
+\[
+\begin{array}{ll}
+x\in L     &\Rightarrow \Pr[M(x)=\textsc{accept}] \ge \frac12,\\[2mm]
+x\notin L &\Rightarrow \Pr[M(x)=\textsc{accept}] = 0.
+\end{array}
+\]
+\end{definition}
+
+An $\mathbf{RP}$ algorithm can fail only by rejecting a yes-instance.  It
+never accepts a no-instance.  This is exactly the one-sided Monte Carlo
+pattern we saw in Karger's algorithm when the output is certified, and will
+see again for randomized 2-SAT in \Cref{sec:rand-2sat}.
+
+\begin{definition}[$\mathbf{coRP}$]
+\label{def:corp}
+A language $L$ is in $\mathbf{coRP}$ if its complement is in $\mathbf{RP}$.
+Equivalently, there is a randomized polynomial-time algorithm that never
+rejects a yes-instance, and rejects a no-instance with probability at least
+$1/2$.
+\end{definition}
+
+\paragraph{Amplification.}
+For $\mathbf{RP}$, independent repetition is immediate.  Run the algorithm
+$k$ times and accept if at least one run accepts.  On no-instances the answer
+is still always reject.  On yes-instances the failure probability becomes
+\[
+  \left(\frac12\right)^k.
+\]
+Thus the constant $1/2$ is not special: any fixed positive success
+probability can be boosted to $1-\delta$ with
+$\Oh{\log(1/\delta)}$ repetitions.
+
+
+% ================================================================
+\subsection{Zero error: Las Vegas and ZPP}
+\label{sub:zpp}
+% ================================================================
+
+A Las Vegas algorithm never returns an incorrect answer; randomness affects
+only the running time.  In complexity language, this gives $\mathbf{ZPP}$.
+
+\begin{definition}[$\mathbf{ZPP}$]
+\label{def:zpp}
+A language $L$ is in $\mathbf{ZPP}$ if it can be decided by a randomized
+algorithm that always returns the correct answer and has expected polynomial
+running time.
+\end{definition}
+
+There is a useful equivalence:
+\[
+  \mathbf{ZPP} = \mathbf{RP}\cap\mathbf{coRP}.
+\]
+The intuition is simple.  If we have both a one-sided algorithm for yes
+instances and a one-sided algorithm for no instances, we can run them in
+parallel until one side produces a certificate.  Whichever side fires first
+is correct.
+
+\aside{RandQS is Las Vegas in the algorithmic sense: it always sorts
+correctly and its running time is random.  The class $\mathbf{ZPP}$ is the
+decision-problem version of that idea.}
+
+
+% ================================================================
+\subsection{Two-sided error: BPP}
+\label{sub:bpp-class}
+% ================================================================
+
+It is also natural to allow errors on both sides, as long as correct answers
+are noticeably more likely than wrong answers.
+
+\begin{definition}[$\mathbf{BPP}$]
+\label{def:bpp-class}
+A language $L$ is in $\mathbf{BPP}$ if there is a randomized polynomial-time
+algorithm $M$ such that:
+\[
+\begin{array}{ll}
+x\in L     &\Rightarrow \Pr[M(x)=\textsc{accept}] \ge \frac23,\\[2mm]
+x\notin L &\Rightarrow \Pr[M(x)=\textsc{accept}] \le \frac13.
+\end{array}
+\]
+\end{definition}
+
+The constants $2/3$ and $1/3$ are conventional.  What matters is the
+\emph{gap}: correct outcomes have probability bounded away from $1/2$ by a
+constant.
+
+\paragraph{Majority amplification.}
+Run $M$ independently $k$ times and return the majority answer.  If
+$p\ge 2/3$ is the success probability of one run, then the expected number of
+correct runs is at least $2k/3$.  A majority error means that the number of
+correct runs dropped below $k/2$, a linear deviation from its expectation.
+Standard Chernoff bounds give
+\[
+  \Pr[\text{majority is wrong}] \le e^{-\Omega(k)}.
+\]
+So $k=\Oh{\log(1/\delta)}$ repetitions reduce the error to at most $\delta$.
+
+\aside{This is the precise version of the central-limit intuition: after many
+independent trials, the fraction of successful runs concentrates around its
+mean.  If the mean is separated from $1/2$, majority vote becomes reliable.}
+
+\begin{remark}
+\label{rem:weak-two-sided-error}
+If an algorithm is correct with probability only $1/2+\varepsilon(n)$, the
+size of the gap matters.  A constant gap amplifies with polynomially many
+trials.  An exponentially small gap may require exponentially many trials and
+does not give a useful polynomial-time class.
+\end{remark}
+
+
+% ================================================================
+\subsection{Random walks as controlled disorder}
+\label{sub:controlled-disorder}
+% ================================================================
+
+Random walks look disordered locally, but they often have predictable
+aggregate behavior.  A one-dimensional drunkard's walk illustrates the point.
+Let
+\[
+  X_m = Y_1 + Y_2 + \cdots + Y_m,
+\]
+where the $Y_i$ are independent steps with
+$\Pr[Y_i=1]=\Pr[Y_i=-1]=1/2$.  Then
+\[
+  \mathbb{E}[X_m]=0,
+  \qquad
+  \mathbb{E}[X_m^2]=m.
+\]
+The expected position is still the lamp post, but the typical distance from
+it is on the order of $\sqrt{m}$.
+
+This is the recurring theme of randomized algorithms: we may not predict the
+specific trajectory, but we can often predict enough about its distribution
+to turn disorder into an algorithmic guarantee.

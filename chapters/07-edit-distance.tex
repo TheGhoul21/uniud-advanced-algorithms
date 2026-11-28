@@ -1,0 +1,800 @@
+% ================================================================
+%  Chapter section: Edit Distance and Global Alignment
+%  Lecture 10: Bioinformatica e Sequenziamento di Genomi (Part II)
+% ================================================================
+
+\section{What does ``aligning'' mean?}
+\label{sec:alignment-meaning}
+
+To compare two strings, we need to make precise what it means for them to be
+``similar''.  The operational answer is: two strings are similar if one can be
+converted into the other by a short sequence of elementary operations.
+
+\aside{This idea goes by many names depending on context: \emph{edit distance},
+\emph{Levenshtein distance}, \emph{sequence alignment}.  The same mathematics
+appears in spell-checking, diff tools, speech recognition, and molecular
+biology.}
+
+We allow four operations on a string:
+\begin{itemize}[nosep]
+  \item \textbf{Match (m).}  Keep the current character unchanged.  This is
+        free---it means the two strings agree at this position.
+  \item \textbf{Substitution (s).}  Replace the current character with a
+        different one.  This costs something, because the strings disagree.
+  \item \textbf{Insertion (i).}  Insert a new character into the first string
+        (equivalently, skip a character in the second string without consuming
+        one in the first).
+  \item \textbf{Deletion (d).}  Delete the current character from the first
+        string (equivalently, skip a character in the first string without
+        consuming one in the second).
+\end{itemize}
+
+A sequence of such operations that transforms $\sigma_1$ into $\sigma_2$ is
+called an \emph{alignment}.  Visually, we lay the two strings one above the
+other; each column of the layout is one step of the edit string:
+
+\begin{center}
+\begin{tikzpicture}[font=\ttfamily\small, x=1.1cm, y=0.9cm]
+  % Four columns, one per operation type
+  % Labels
+  \foreach \x/\lbl in {0/match,1/substitution,2/insertion,3/deletion}{
+    \node[font=\footnotesize\sffamily\bfseries, text=gray!60] at (\x, 1.4) {\lbl};
+  }
+
+  % match: a / a
+  \node[font=\ttfamily, text=accent]       at (0, 0.7) {a};
+  \node[font=\scriptsize\sffamily, text=gray!50] at (0, 0) {m};
+  \node[font=\ttfamily, text=accent]       at (0,-0.7) {a};
+  \draw[accent, line width=0.7pt] (0-0.25,0.4) -- (0+0.25,0.4);
+  \draw[accent, line width=0.7pt] (0-0.25,-0.4) -- (0+0.25,-0.4);
+
+  % substitution: a / b
+  \node[font=\ttfamily, text=orange!70!black] at (1, 0.7) {a};
+  \node[font=\scriptsize\sffamily, text=gray!50] at (1, 0) {s};
+  \node[font=\ttfamily, text=orange!70!black] at (1,-0.7) {b};
+  \draw[orange!60!black, line width=0.7pt] (1-0.25,0.4) -- (1+0.25,0.4);
+  \draw[orange!60!black, line width=0.7pt] (1-0.25,-0.4) -- (1+0.25,-0.4);
+  \node[font=\small, text=orange!50!black] at (1, 0) {$\neq$};
+
+  % insertion: gap / b  (something in sigma2, nothing in sigma1)
+  \node[font=\ttfamily, text=teal!70!black] at (2, 0.7) {$-$};
+  \node[font=\scriptsize\sffamily, text=gray!50] at (2, 0) {i};
+  \node[font=\ttfamily, text=teal!70!black] at (2,-0.7) {b};
+  \draw[teal!60!black, line width=0.7pt] (2-0.25,0.4) -- (2+0.25,0.4);
+  \draw[teal!60!black, line width=0.7pt] (2-0.25,-0.4) -- (2+0.25,-0.4);
+
+  % deletion: a / gap  (something in sigma1, nothing in sigma2)
+  \node[font=\ttfamily, text=violet!70!black] at (3, 0.7) {a};
+  \node[font=\scriptsize\sffamily, text=gray!50] at (3, 0) {d};
+  \node[font=\ttfamily, text=violet!70!black] at (3,-0.7) {$-$};
+  \draw[violet!60!black, line width=0.7pt] (3-0.25,0.4) -- (3+0.25,0.4);
+  \draw[violet!60!black, line width=0.7pt] (3-0.25,-0.4) -- (3+0.25,-0.4);
+
+  % sigma labels on left
+  \node[font=\small\sffamily, text=gray!55, anchor=east] at (-0.6, 0.7)  {$\sigma_1$:};
+  \node[font=\footnotesize\sffamily, text=gray!45, anchor=east] at (-0.6, 0)  {op:};
+  \node[font=\small\sffamily, text=gray!55, anchor=east] at (-0.6,-0.7) {$\sigma_2$:};
+\end{tikzpicture}
+\end{center}
+
+\noindent
+A dash ($-$) in either row means that string contributes no character to that
+column---it is a \emph{gap}.  Matches and substitutions consume one character
+from each string; insertions consume only from $\sigma_2$; deletions consume
+only from $\sigma_1$.
+
+\begin{definition}[Alignment / edit string]
+\label{def:alignment}
+An \emph{alignment} (or \emph{edit string}) of $\sigma_1$ and $\sigma_2$ is a
+string $\eta \in \{\mathtt{m}, \mathtt{i}, \mathtt{d}, \mathtt{s}\}^*$ such
+that following the operations in $\eta$ from left to right converts $\sigma_1$
+into $\sigma_2$.  It is a simple, linear ``program'' for the conversion.
+\end{definition}
+
+\begin{example}[An alignment]
+\label{ex:alignment-example}
+Let $\sigma_1 = \mathtt{acgtcatca}$ and $\sigma_2 = \mathtt{taagtgtca}$.
+One alignment is:
+\begin{center}
+\ttfamily
+\begin{tabular}{ccccccccccc}
+  $\sigma_1$: & & a & c & g & t & c & a & t & c & a \\
+  $\eta$:     & i & m & s & m & m & s & d & m & m & m \\
+  $\sigma_2$: & t & a & a & g & t & g &   & t & c & a \\
+\end{tabular}
+\end{center}
+
+Reading column by column: insert a `t' (i), match `a' (m), substitute `c'$\to$`a' (s),
+match `g' (m), match `t' (m), substitute `c'$\to$`g' (s), delete `a' (d),
+match `t' (m), match `c' (m), match `a' (m).  The edit string is
+$\eta = \mathtt{imsmmsdasmm}$.
+
+\medskip\noindent
+Two immediate questions arise:
+\begin{enumerate}[nosep]
+  \item \textbf{Existence}: does every pair of strings have at least one
+        alignment?  (Yes: worst case, delete everything then insert everything.)
+  \item \textbf{Optimality}: among all possible alignments, which is the
+        \emph{best} one?  And in what sense?
+\end{enumerate}
+The second question requires a cost function.
+\end{example}
+
+
+% ================================================================
+\subsection{Scoring alignments}
+\label{sub:scoring}
+% ================================================================
+
+There are two dual ways to measure the quality of an alignment.
+
+\textbf{Score} (maximize): assign a high score to matches and a low score to
+everything else.  You want to find the alignment that maximises total score.
+
+\textbf{Cost} (minimize): assign a cost to each non-match operation.  You want
+to find the alignment with minimum total cost.
+
+The two are equivalent---one is the negative of the other---but the choice of
+framing affects how you think about the problem.
+
+\subsubsection{Simple cost assignment}
+
+The simplest assignment gives each operation a cost in $\{0, 1\}$:
+\begin{center}
+\begin{tabular}{ll}
+  \toprule
+  Operation & Cost \\
+  \midrule
+  match & 0 \\
+  substitution & 1 \\
+  insertion & 1 \\
+  deletion & 1 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+Under this assignment, the total cost of an alignment is simply the number of
+non-match operations.  The minimum-cost alignment defines the
+\emph{Levenshtein distance} between the two strings (\Cref{sub:distances}).
+
+\subsubsection{Biology-informed score matrices}
+
+\aside{Purines (A, G) have a double ring; pyrimidines (C, T) have a single
+ring.  A purine-to-purine mutation (A$\leftrightarrow$G or C$\leftrightarrow$T) is a \emph{transition};
+purine-to-pyrimidine is a \emph{transversion}.  Transitions are more frequent
+in nature.}
+
+In bioinformatics, not all substitutions are equally likely.  A substitution of
+A for G (both purines) is chemically more similar than A for C (purine for
+pyrimidine), so it should cost less.
+
+This motivates \emph{score matrices}: instead of a single cost for all
+substitutions, we assign a separate score $s(a, b)$ for each pair of characters
+$(a, b)$.  For DNA one natural choice is:
+\begin{center}
+\begin{tabular}{c|cccc}
+    & a  & c  & g  & t  \\
+  \hline
+  a & $+2$ & $-1$ & $+1$ & $-1$ \\
+  c & $-1$ & $+2$ & $-1$ & $+1$ \\
+  g & $+1$ & $-1$ & $+2$ & $-1$ \\
+  t & $-1$ & $+1$ & $-1$ & $+2$ \\
+\end{tabular}
+\end{center}
+Matching scores $+2$; a purine--pyrimidine swap scores $-1$; a within-class swap
+(e.g.\ a$\leftrightarrow$g) scores $+1$.
+
+For proteins, the standard is the \textbf{BLOSUM} family of matrices.  BLOSUM
+scores are derived empirically from large databases of known aligned protein
+families: substitutions that occur frequently in real homologous proteins get a
+positive score; rare substitutions get a negative score.  The result is a
+$20\times 20$ matrix that encodes evolutionary information.
+
+\subsubsection{Gap penalty models}
+\label{sub:gap-penalties}
+
+A \emph{gap} is a maximal run of consecutive insertions or deletions in the
+alignment.  Biologically, a gap represents an insertion or deletion event in
+the genome---a single biological event that happened to affect several
+consecutive bases.  It therefore makes sense to penalise a gap \emph{once} for
+opening it, and then only mildly for each additional base.
+
+Formally, we distinguish three gap penalty models:
+\begin{itemize}[nosep]
+  \item \textbf{Linear}: a gap of length $n$ costs $\gamma(n) = n \cdot g$.
+        Each position costs the same fixed amount.  Simple, but unrealistic.
+  \item \textbf{Convex}: $\gamma$ is concave, i.e.\
+        $\gamma(i+1) - \gamma(i) \le \gamma(i) - \gamma(i-1)$.
+        Each additional position costs less than the previous one.
+  \item \textbf{Affine}: $\gamma(n) = g_o + (n-1) \cdot g_e$, with a one-time
+        \emph{opening cost} $g_o$ and a per-base \emph{extension cost}
+        $g_e \le g_o$.  This is the most common choice in practice.
+\end{itemize}
+
+Affine gap penalties require modifying the recurrence to track whether we are
+in the middle of a gap or starting a new one.  We will see how to integrate
+this when we discuss the general recurrence in \Cref{sub:general-recurrence}.
+
+
+% ================================================================
+\subsection{Global and local alignment}
+\label{sub:global-local}
+% ================================================================
+
+There are two fundamentally different settings for alignment.
+
+\begin{definition}[Global alignment]
+\label{def:global-alignment}
+A \emph{global alignment} of $\sigma_1$ and $\sigma_2$ aligns the
+\emph{entire} $\sigma_1$ against the \emph{entire} $\sigma_2$.  The edit
+string $\eta$ must consume all of $\sigma_1$ and all of $\sigma_2$.
+\end{definition}
+
+\begin{definition}[Local alignment / approximate pattern matching]
+\label{def:local-alignment}
+A \emph{local alignment} of pattern $\sigma_1$ in text $\sigma_2$ identifies
+all positions $i$ in $\sigma_2$ and edit strings $\eta_i$ such that $\eta_i$
+aligns $\sigma_1$ against a \emph{substring} of $\sigma_2$ ending at position
+$i$, with cost (or distance) at most $d$.
+\end{definition}
+
+\aside{Local alignment is exactly the approximate string-matching problem from
+\Cref{sec:motivation}: find all places in the text where the pattern
+appears with at most $k$ differences.}
+
+Intuitively: global alignment asks ``how similar are these two complete
+sequences?''; local alignment asks ``where does this short pattern appear
+(approximately) in this long text?''.  In the genomics setting, $\sigma_1$ is
+a read and $\sigma_2$ is the reference genome: we want all positions where the
+read maps.
+
+The relationship between the two is closer than it looks.  It turns out that
+local alignment can be solved with a trivial modification of the global
+alignment algorithm---we will see this in \Cref{sub:local-from-global}.
+
+
+% ================================================================
+\subsection{Levenshtein and Hamming distance}
+\label{sub:distances}
+% ================================================================
+
+\begin{definition}[Levenshtein distance]
+\label{def:levenshtein}
+The \emph{Levenshtein distance} $d_L(\sigma_1, \sigma_2)$ is the minimum number
+of operations (substitutions, insertions, deletions) needed to convert
+$\sigma_1$ into $\sigma_2$.  Formally, it is the cost of the cheapest alignment
+under the simple $\{0,1\}$ cost assignment.
+\end{definition}
+
+\begin{definition}[Hamming distance]
+\label{def:hamming}
+The \emph{Hamming distance} $d_H(\sigma_1, \sigma_2)$, defined only when
+$|\sigma_1| = |\sigma_2|$, is the number of positions at which $\sigma_1$ and
+$\sigma_2$ differ.  Only substitutions (no insertions or deletions) are allowed.
+\end{definition}
+
+\begin{example}[Levenshtein vs.\ Hamming]
+\label{ex:lev-vs-hamm}
+For the strings $\sigma_1 = \mathtt{acgtcatca}$ and $\sigma_2 = \mathtt{taagtgtca}$
+(both of length~9):
+
+\medskip
+\noindent\textbf{Levenshtein ($d_L = 4$):}
+\begin{center}
+\ttfamily
+\begin{tabular}{ccccccccccc}
+  $\sigma_1$: & & a & c & g & t & c & a & t & c & a \\
+  $\eta$:     & i & m & s & m & m & s & d & m & m & m \\
+  $\sigma_2$: & t & a & a & g & t & g &   & t & c & a \\
+\end{tabular}
+\end{center}
+Four operations (i, s, s, d), so $d_L = 4$.
+
+\medskip
+\noindent\textbf{Hamming ($d_H = 6$):}  Without insertions and deletions, every
+position must be aligned directly.  This forces us to treat every disagreement
+as a substitution:
+\begin{center}
+\ttfamily
+\begin{tabular}{ccccccccccc}
+  $\sigma_1$: & a & c & g & t & c & a & t & c & a \\
+  $\eta$:     & s & s & s & s & s & s & m & m & m \\
+  $\sigma_2$: & t & a & a & g & t & g & t & c & a \\
+\end{tabular}
+\end{center}
+Six mismatches (positions 1--6), so $d_H = 6$.
+\end{example}
+
+This illustrates the key point: Levenshtein distance is always $\le$ Hamming
+distance (when both are defined), because insertions and deletions can absorb
+mismatches that substitutions alone cannot.
+
+\begin{observation}
+\label{obs:which-distance}
+\textbf{Rule of thumb.} Hamming distance is appropriate for \emph{short strings}
+of equal length, when you know that indels are unlikely (e.g.\ short reads
+mapped to a reference with few structural variants).  Levenshtein is appropriate
+for \emph{longer strings} or whenever indels are biologically plausible.
+\end{observation}
+
+
+% ================================================================
+\section{Dynamic Programming for Alignment}
+\label{sec:dp-alignment}
+
+\subsection{From recursion to dynamic programming}
+\label{sub:recursion-to-dp}
+% ================================================================
+
+We now build the algorithm for computing edit distance.  The key idea, which
+the slides call ``programmazione dinamica'', is: \emph{determine the edit string
+$\eta$ one character at a time}.
+
+\subsubsection{The recursive structure}
+
+Suppose we have already decided the first $k$ characters of $\eta$, and they
+align $\sigma_1[1 \ldots i{-}1]$ with $\sigma_2[1 \ldots j{-}1]$.  What should
+$\eta[k+1]$ be?  There are exactly four cases:
+
+\begin{enumerate}
+  \item $\eta[k+1] = \mathtt{m}$: we match $\sigma_1[i]$ to $\sigma_2[j]$.
+        This is valid only if $\sigma_1[i] = \sigma_2[j]$.
+        After this step, $\eta[1..k+1]$ aligns $\sigma_1[1..i]$ with $\sigma_2[1..j]$.
+
+  \item $\eta[k+1] = \mathtt{s}$: we substitute $\sigma_1[i]$ for $\sigma_2[j]$.
+        This is valid when $\sigma_1[i] \ne \sigma_2[j]$.
+        After this step, $\eta[1..k+1]$ aligns $\sigma_1[1..i]$ with $\sigma_2[1..j]$.
+
+  \item $\eta[k+1] = \mathtt{i}$: we insert $\sigma_2[j]$ (advancing in $\sigma_2$
+        without consuming from $\sigma_1$).
+        After this step, $\eta[1..k+1]$ aligns $\sigma_1[1..i{-}1]$ with $\sigma_2[1..j]$.
+
+  \item $\eta[k+1] = \mathtt{d}$: we delete $\sigma_1[i]$ (advancing in $\sigma_1$
+        without consuming from $\sigma_2$).
+        After this step, $\eta[1..k+1]$ aligns $\sigma_1[1..i]$ with $\sigma_2[1..j{-}1]$.
+\end{enumerate}
+
+At each step, we choose the operation that gives minimum total cost.  This
+leads to the following recursive algorithm:
+
+\begin{algorithm}[H]
+\caption{$\textsc{Align-Recursive}(\sigma_1, \sigma_2, i, j)$}
+\label{alg:align-recursive}
+\DontPrintSemicolon
+\If{$i = 0$ \textbf{or} $j = 0$}{
+  \Return $i + j$ \tcp*{base case: align remaining by all ins/del}
+}
+\eIf{$\sigma_1[i] = \sigma_2[j]$}{
+  $c_{\mathtt{m}} \leftarrow \textsc{Align-Recursive}(\sigma_1, \sigma_2, i-1, j-1)$\;
+}{
+  $c_{\mathtt{s}} \leftarrow \textsc{Align-Recursive}(\sigma_1, \sigma_2, i-1, j-1) + 1$\;
+}
+$c_{\mathtt{i}} \leftarrow \textsc{Align-Recursive}(\sigma_1, \sigma_2, i-1, j) + 1$\;
+$c_{\mathtt{d}} \leftarrow \textsc{Align-Recursive}(\sigma_1, \sigma_2, i,   j-1) + 1$\;
+\Return $\min(c_{\mathtt{m/s}},\; c_{\mathtt{i}},\; c_{\mathtt{d}})$\;
+\end{algorithm}
+
+\aside{In the base case: if $i=0$, we need to insert all $j$ remaining
+characters of $\sigma_2$, costing $j$.  If $j=0$, we need to delete all $i$
+remaining characters of $\sigma_1$, costing $i$.  Hence: return $i + j$.}
+
+\subsubsection{Why this is exponential}
+
+How many calls does the recursion make?  The worst case is when $\sigma_1[i]
+\ne \sigma_2[j]$, so all three branches (s, i, d) are active.  The recurrence is:
+\[
+  T(n) = 3\,T(n-1), \qquad T(1) = \Oh{1}.
+\]
+This solves to $T(n) = \Oh{3^n}$---exponential.  With two parameters:
+\[
+  T(i + j) = 2\,T(i + j - 1) + T(i + j - 2),
+\]
+which also grows exponentially.  For strings of length 100 this is completely
+infeasible.
+
+\subsubsection{The memoization insight}
+
+Here is the critical observation: even though the recursion tree has
+exponentially many nodes, the number of \emph{distinct} subproblems is only
+$(|\sigma_1| + 1) \times (|\sigma_2| + 1)$.  Every call is of the form
+$\textsc{Align-Recursive}(\sigma_1, \sigma_2, i, j)$ for some
+$i \in \{0, \ldots, |\sigma_1|\}$ and $j \in \{0, \ldots, |\sigma_2|\}$.
+
+The exponential blowup comes from \emph{recomputing the same $(i, j)$ pair
+many times} down different branches.  If we store each result the first time we
+compute it and just look it up thereafter, each distinct subproblem is solved
+exactly once---and there are only $\Oh{|\sigma_1| \cdot |\sigma_2|}$ of them.
+
+Define the \emph{alignment matrix}:
+\[
+  A(i, j) \;=\; \text{cost of the best alignment of } \sigma_1[1\ldots i]
+               \text{ with } \sigma_2[1\ldots j].
+\]
+This is the table we need to fill.  The entries we want are $A(|\sigma_1|,
+|\sigma_2|)$ for global alignment, or the entire last row for local alignment.
+
+
+% ================================================================
+\subsection{The alignment matrix}
+\label{sub:dp-algorithm}
+% ================================================================
+
+\subsubsection{Recurrence}
+
+The recurrence for $A(i, j)$ follows directly from the four cases of the
+recursive algorithm:
+\begin{equation}
+\label{eq:dp-recurrence}
+  A(i, j) = \begin{cases}
+    j & \text{if } i = 0 \\
+    i & \text{if } j = 0 \\
+    A(i-1, j-1) & \text{if } \sigma_1[i] = \sigma_2[j] \quad \text{(match)} \\
+    \min\bigl\{A(i-1,j-1)+1,\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}
+      & \text{otherwise}
+  \end{cases}
+\end{equation}
+
+The three terms in the \texttt{min} correspond to:
+\begin{itemize}[nosep]
+  \item $A(i-1, j-1) + 1$: substitute $\sigma_1[i]$ for $\sigma_2[j]$
+  \item $A(i-1, j)   + 1$: delete $\sigma_1[i]$ (insert in the other direction)
+  \item $A(i,   j-1) + 1$: insert $\sigma_2[j]$ (skip in $\sigma_2$)
+\end{itemize}
+
+It helps to draw this.  Each cell $A(i,j)$ has exactly three
+\emph{predecessors}: the cell diagonally above-left, the cell directly above,
+and the cell directly to the left:
+
+\begin{center}
+\begin{tikzpicture}[
+    cell/.style={draw=gray!35, fill=gray!5, rounded corners=2pt,
+                 minimum width=2.4cm, minimum height=1.0cm, font=\small},
+    cur/.style={draw=orange!55, fill=orange!8, rounded corners=2pt,
+                minimum width=2.4cm, minimum height=1.0cm,
+                font=\small\bfseries},
+    arr/.style={->, >=Stealth, line width=1.3pt},
+  ]
+  % 2×2 grid with generous spacing: 4cm horizontal, 2cm vertical
+  \node[cell] (UL) at (0,   2.0) {$A(i{-}1,\,j{-}1)$};
+  \node[cell] (UR) at (4.0, 2.0) {$A(i{-}1,\,j)$};
+  \node[cell] (LL) at (0,   0)   {$A(i,\,j{-}1)$};
+  \node[cur]  (LR) at (4.0, 0)   {$A(i,\,j)$};
+
+  % diagonal arrow (UL -> LR): match / substitute
+  % go from bottom-right corner of UL to top-left corner of LR
+  \draw[arr, accent]
+    (UL.south east) -- (LR.north west)
+    node[pos=0.45, above=6pt, sloped, font=\footnotesize\sffamily, text=accent]
+      {diagonal: m / s};
+
+  % downward arrow (UR -> LR): insertion
+  \draw[arr, teal!65!black]
+    (UR.south) -- (LR.north)
+    node[midway, right=4pt, font=\footnotesize\sffamily, text=teal!65!black]
+      {down: ins};
+
+  % rightward arrow (LL -> LR): deletion
+  \draw[arr, violet!60!black]
+    (LL.east) -- (LR.west)
+    node[midway, below=4pt, font=\footnotesize\sffamily, text=violet!60!black]
+      {right: del};
+\end{tikzpicture}
+\end{center}
+
+\noindent
+We fill the matrix left-to-right, top-to-bottom.  When we compute $A(i,j)$,
+all three predecessors are already known, so the computation takes $\Oh{1}$
+per cell.
+
+\subsubsection{The algorithm}
+
+\begin{algorithm}[H]
+\caption{$\textsc{Align-DP}(\sigma_1, \sigma_2)$}
+\label{alg:align-dp}
+\DontPrintSemicolon
+\For{$i = 0$ \textbf{to} $|\sigma_1|$}{
+  $A(i, 0) \leftarrow i$\;
+}
+\For{$j = 0$ \textbf{to} $|\sigma_2|$}{
+  $A(0, j) \leftarrow j$\;
+}
+\For{$j = 1$ \textbf{to} $|\sigma_2|$}{
+  \For{$i = 1$ \textbf{to} $|\sigma_1|$}{
+    \eIf{$\sigma_1[i] = \sigma_2[j]$}{
+      $A(i,j) \leftarrow \min\bigl\{A(i-1,j-1),\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}$\;
+    }{
+      $A(i,j) \leftarrow \min\bigl\{A(i-1,j-1)+1,\; A(i-1,j)+1,\; A(i,j-1)+1\bigr\}$\;
+    }
+  }
+}
+\Return $A(|\sigma_1|, |\sigma_2|)$\;
+\end{algorithm}
+
+The outer loop runs over columns (one column per character of $\sigma_2$), and
+the inner loop fills each column top to bottom.  Each entry depends only on the
+cell above ($A(i{-}1, j)$), the cell to the left ($A(i, j{-}1)$), and the
+cell diagonally above-left ($A(i{-}1, j{-}1)$)---all of which have already been
+filled.
+
+\begin{remark}
+The time complexity is $\Oh{|\sigma_1| \cdot |\sigma_2|}$: we fill an
+$(m+1) \times (n+1)$ matrix, spending $\Oh{1}$ per cell.  The space complexity
+is also $\Oh{mn}$ if we store the full matrix (needed to read back the
+alignment), or $\Oh{m}$ if we only need the distance value (since each column
+depends only on the previous column).
+\end{remark}
+
+\subsubsection{A worked example}
+
+\begin{example}[Filling the DP matrix]
+\label{ex:dp-matrix}
+Let $\sigma_1 = \mathtt{acgtcatca}$ (columns) and $\sigma_2 = \mathtt{taagtgtca}$
+(rows).  The filled matrix is:
+
+\begin{center}
+\begin{tabular}{c|cccccccccc}
+         & $\varepsilon$ & a & c & g & t & c & a & t & c & a \\
+  \hline
+  $\varepsilon$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 \\
+  t & 1 & 1 & 2 & 3 & 3 & 4 & 5 & 6 & 7 & 8 \\
+  a & 2 & 1 & 2 & 3 & 4 & 4 & 4 & 5 & 6 & 7 \\
+  a & 3 & 2 & 2 & 3 & 4 & 5 & 4 & 5 & 6 & 6 \\
+  g & 4 & 3 & 3 & 2 & 4 & 5 & 5 & 5 & 6 & 7 \\
+  t & 5 & 4 & 4 & 3 & 2 & 3 & 4 & 5 & 6 & 7 \\
+  g & 6 & 5 & 5 & 4 & 3 & 3 & 4 & 5 & 6 & 7 \\
+  t & 7 & 6 & 6 & 5 & 4 & 4 & 4 & 4 & 5 & 6 \\
+  c & 8 & 7 & 6 & 6 & 5 & 4 & 5 & 5 & 4 & 5 \\
+  a & 9 & 8 & 7 & 7 & 6 & 5 & 4 & 5 & 5 & \textbf{4} \\
+\end{tabular}
+\end{center}
+
+The answer is $A(9,9) = 4 = d_L(\sigma_1, \sigma_2)$.
+
+To \emph{recover} the alignment, trace back from $A(9,9)$ to $A(0,0)$: at each
+cell, determine which of the three predecessors (diagonal, up, left) was chosen,
+and record the corresponding operation.  Reading the path produces the edit
+string $\eta = \mathtt{imsmmsdmmm}$.
+
+The traceback follows the path from $A(9,9)$ back to $A(0,0)$ by always
+stepping to the predecessor that explains the current value.  One optimal
+path (verify it yourself using the table above) visits:
+
+\[
+  (0,0) \xrightarrow{\text{i}}
+  (1,0) \xrightarrow{\text{m}}
+  (2,1) \xrightarrow{\text{s}}
+  (3,2) \xrightarrow{\text{m}}
+  (4,3) \xrightarrow{\text{m}}
+  (5,4) \xrightarrow{\text{d}}
+  (5,5) \xrightarrow{\text{s}}
+  (6,6) \xrightarrow{\text{m}}
+  (7,7) \xrightarrow{\text{m}}
+  (8,8) \xrightarrow{\text{m}}
+  (9,9)
+\]
+
+Reading the labels gives $\eta = \mathtt{imsmm\,d\,smmm}$, cost $= 4$.
+Each step type corresponds to a move in the matrix:
+
+\begin{center}
+\begin{tikzpicture}[
+    cell/.style={draw=gray!35, fill=gray!5, rounded corners=2pt,
+                 minimum width=2.4cm, minimum height=1.0cm, font=\small},
+    cur/.style={draw=orange!55, fill=orange!8, rounded corners=2pt,
+                minimum width=2.4cm, minimum height=1.0cm,
+                font=\small\bfseries},
+    arr/.style={->, >=Stealth, line width=1.3pt},
+  ]
+  % 2×2 grid with generous spacing: 4cm horizontal, 2cm vertical
+  \node[cell] (UL) at (0,   2.0) {$A(i{-}1,\,j{-}1)$};
+  \node[cell] (UR) at (4.0, 2.0) {$A(i{-}1,\,j)$};
+  \node[cell] (LL) at (0,   0)   {$A(i,\,j{-}1)$};
+  \node[cur]  (LR) at (4.0, 0)   {$A(i,\,j)$};
+
+  % diagonal arrow (UL -> LR): match / substitute
+  \draw[arr, accent]
+    (UL.south east) -- (LR.north west)
+    node[pos=0.45, above=6pt, sloped, font=\footnotesize\sffamily, text=accent]
+      {diagonal: m / s};
+
+  % downward arrow (UR -> LR): insertion
+  \draw[arr, teal!65!black]
+    (UR.south) -- (LR.north)
+    node[midway, right=4pt, font=\footnotesize\sffamily, text=teal!65!black]
+      {down: ins};
+
+  % rightward arrow (LL -> LR): deletion
+  \draw[arr, violet!60!black]
+    (LL.east) -- (LR.west)
+    node[midway, below=4pt, font=\footnotesize\sffamily, text=violet!60!black]
+      {right: del};
+\end{tikzpicture}
+\end{center}
+\end{example}
+
+\aside{Tracing back from $A(m, n)$ to $A(0, 0)$ is like following a path
+through the matrix.  A diagonal step is a match or substitution; a step
+downward is an insertion; a step rightward is a deletion.  Note: we draw
+the matrix with $\sigma_1$ along the top and $\sigma_2$ along the left, so
+``up'' and ``left'' in the recurrence become ``up'' and ``left'' on the page.}
+
+\subsubsection{Counting subproblems}
+
+The recursion tree for $\textsc{Align-Recursive}$ is exponentially large, but
+it visits only $(m+1)(n+1)$ distinct nodes.  The DP matrix makes this
+transparent: there is one cell per subproblem, and we fill each cell exactly
+once.  Tabulating results and reading them from the matrix reduces the
+exponential recursion to a quadratic computation.
+
+This is the essence of dynamic programming: \emph{structured recursion with
+memoization}.  Dynamic programming is not a magic trick---it is just recursion
+where you notice that the same subproblem appears many times, store the answer,
+and look it up rather than recomputing it.
+
+
+% ================================================================
+\subsection{From global to local alignment}
+\label{sub:reading-matrix}
+% ================================================================
+
+Each cell $A(i, j)$ stores the cost of aligning the \emph{prefix}
+$\sigma_1[1\ldots i]$ with the \emph{prefix} $\sigma_2[1\ldots j]$.  This is
+exactly what we need for global alignment: $A(m, n)$ is the cost of aligning
+all of $\sigma_1$ against all of $\sigma_2$.
+
+But wait.  In the approximate matching setting, $\sigma_1$ is our short
+\emph{pattern} (query) and $\sigma_2$ is our long \emph{text} (reference).  We
+want to find all positions in $\sigma_2$ where the pattern appears with few
+errors.  Formally, we want all pairs $(i, \eta_i)$ such that $\eta_i$ is an
+alignment of $\sigma_1$ against some \emph{suffix of a prefix} of $\sigma_2$
+ending at position $i$---i.e., a substring of $\sigma_2$ ending at $i$.
+
+The full matrix $A$ contains \emph{all} prefix-to-prefix costs.  For local
+alignment, the cost of matching $\sigma_1$ against $\sigma_2[j\ldots i]$ is
+$A(m, i)$ when we initialise the matrix so that starting anywhere in $\sigma_2$
+is free.
+
+\subsubsection{The zero-initialisation trick}
+\label{sub:local-from-global}
+
+In the global alignment algorithm, the first row is initialised as
+$A(0, j) = j$: starting $j$ columns into $\sigma_2$ costs $j$ deletions.  This
+forces the alignment to begin at position~1 of~$\sigma_2$.
+
+For local alignment (pattern searching), we want to allow the pattern to start
+anywhere in the text for free.  The fix is simple:
+
+\[
+  A(0, j) = 0 \quad \text{for all } j = 0, 1, \ldots, |\sigma_2|.
+\]
+
+\noindent
+This says: ``it costs nothing to skip the first $j$ characters of $\sigma_2$
+before the alignment begins.''  All other cells are filled using the same
+recurrence~\eqref{eq:dp-recurrence}.
+
+After filling the matrix, the value $A(m, j)$ for each $j$ gives the cost of
+the best alignment of the entire pattern $\sigma_1$ ending at position $j$ in
+the text $\sigma_2$.  Any $j$ with $A(m, j) \le k$ is a match position.
+
+\begin{example}[Local alignment matrix]
+\label{ex:local-matrix}
+Let $\sigma_1 = \mathtt{cgta}$ (pattern, length~4) and let $\sigma_2 =
+\mathtt{acgtacgcgtacagta\ldots}$ (text, first few characters shown).
+
+With $A(0, j) = 0$ for all $j$, the first row is all zeros:
+\begin{center}
+\begin{tabular}{c|cccccccccccccccccc}
+         & $\varepsilon$ & a & c & g & t & a & c & g & c & g & t & a & c & a & g & t & a \\
+  \hline
+  $\varepsilon$ & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\
+  c & 1 & 1 & 0 & 1 & 1 & 1 & 0 & 1 & 0 & 1 & 1 & 1 & 0 & 1 & 1 & 1 & 1 \\
+  g & 2 & 2 & 1 & 0 & 1 & 2 & 1 & 0 & 1 & 0 & 1 & 2 & 1 & 1 & 1 & 2 & 2 \\
+  t & 3 & 3 & 2 & 2 & 0 & 1 & 2 & 1 & 1 & 1 & 0 & 1 & 2 & 2 & 2 & 1 & 2 \\
+  a & 4 & 3 & 3 & 3 & \textbf{1} & \textbf{0} & 1 & 2 & 2 & 2 & \textbf{1} & \textbf{0} & 1 & 2 & 3 & 2 & \textbf{1} \\
+\end{tabular}
+\end{center}
+
+The zeros in the last row (at columns 5 and 11) reveal exact matches of
+$\mathtt{cgta}$ ending at those positions.  The column~16 entry of~1 is a
+1-error match.  We have introduced a \emph{free initial gap}: the pattern can
+align to any suffix of any prefix of the text.
+\end{example}
+
+
+% ================================================================
+\subsection{Gap penalty functions}
+\label{sub:general-recurrence}
+% ================================================================
+
+When gap penalties are not linear per-operation but follow an affine or convex
+model, the simple recurrence~\eqref{eq:dp-recurrence} does not capture them
+correctly (a run of $k$ deletions should cost $\gamma(k)$, not $k \cdot 1$).
+
+The full recurrence for general gap cost $\gamma(\cdot)$ is:
+\[
+  A(i, j) = \min
+  \begin{cases}
+    A(i-1, j-1) + \mathrm{cost}(\sigma_1[i], \sigma_2[j]) \\
+    \min\bigl\{A(k, j) + \gamma(i - k) \mid k = 0, \ldots, i-1\bigr\} \\
+    \min\bigl\{A(i, k) + \gamma(j - k) \mid k = 0, \ldots, j-1\bigr\}
+  \end{cases}
+\]
+
+The second line considers all possible lengths of a deletion gap ending at row
+$i$; the third line considers all possible insertion gap lengths ending at
+column $j$.  Because we can ``look back as far as we like'' in the recursion,
+both gaps of length 1 and gaps of length 10 are treated correctly.
+
+\aside{For affine gap penalties, this $\Oh{m^2 n + mn^2}$ recurrence can be
+reduced back to $\Oh{mn}$ using a standard trick with three matrices (one for
+matches/substitutions, one tracking active insertion gaps, one tracking active
+deletion gaps).  This is sometimes called the Gotoh algorithm.}
+
+For linear gap penalties (where $\gamma(n) = ng$ reduces to per-operation
+cost), the full recurrence collapses back to~\eqref{eq:dp-recurrence}.
+
+
+% ================================================================
+\subsection{Complexity summary}
+\label{sub:alignment-summary}
+% ================================================================
+
+\begin{center}
+\begin{tabular}{p{0.28\linewidth} p{0.28\linewidth} p{0.28\linewidth}}
+  \toprule
+  \textbf{Setting} & \textbf{Algorithm} & \textbf{Complexity} \\
+  \midrule
+  Global alignment (edit distance) &
+  Fill $A$, init first row/col with $0,1,2,\ldots$, read $A(m,n)$ &
+  $\Oh{mn}$ time, $\Oh{mn}$ space \\[6pt]
+  Local alignment (approximate matching) &
+  Same, but init first row to all~0; read all $A(m,j) \le k$ &
+  $\Oh{mn}$ time, $\Oh{mn}$ space \\[6pt]
+  Affine gap penalties &
+  Three-matrix variant (Gotoh) &
+  $\Oh{mn}$ time \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+
+The space can be reduced to $\Oh{m + n}$ when only the distance value is
+needed (not the alignment itself), by keeping only the current and previous
+columns.  Recovering the actual alignment while using $\Oh{m + n}$ space
+requires the more complex Hirschberg divide-and-conquer algorithm.
+
+\begin{exercise}
+\label{ex:dp-trace}
+Fill the alignment matrix for $\sigma_1 = \mathtt{sunday}$ and
+$\sigma_2 = \mathtt{saturday}$ using Levenshtein costs.
+\begin{enumerate}[label=(\alph*)]
+  \item What is $d_L(\sigma_1, \sigma_2)$?
+  \item Trace back the path and write the edit string $\eta$.
+  \item Identify the match, substitution, insertion, and deletion positions.
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:local-align}
+Consider the pattern $P = \mathtt{cat}$ and text $T = \mathtt{gacatcatg}$.
+\begin{enumerate}[label=(\alph*)]
+  \item Set up the local alignment matrix (first row all zeros).
+  \item Find all positions where $P$ appears in $T$ with at most $k = 1$ error.
+  \item For each match position, state the edit string and which operation(s)
+        caused the error.
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:affine-gap}
+Suppose $\sigma_1 = \mathtt{ACGTTTTTACGT}$ and $\sigma_2 = \mathtt{ACGTACGT}$.
+The difference is a run of 4 `T's deleted from $\sigma_1$.
+\begin{enumerate}[label=(\alph*)]
+  \item Under linear gap penalty $g = 1$, what is the edit distance?
+  \item Under affine gap penalty $g_o = 5$ (opening) and $g_e = 1$ (extension),
+        what is the cost of the best alignment?
+  \item Why does the affine model give a more biologically meaningful answer?
+\end{enumerate}
+\end{exercise}

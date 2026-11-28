@@ -1,0 +1,277 @@
+% ================================================================
+%  Chapter section: Hitting, Commute, Cover Time, and Electric Networks
+%  Lectures 20--21: graph visits and the electrical analogy
+% ================================================================
+
+\section{Hitting, Commute, and Electrical Networks}
+\label{sec:electric-networks}
+
+Random walks on graphs become especially useful once we can estimate how long
+they take to move between vertices.  The surprising tool is an electrical
+network: put a unit resistor on every edge and interpret random-walk
+quantities as voltages, currents, and effective resistances.
+
+
+% ================================================================
+\subsection{Hitting, commute, and cover time}
+\label{sub:hitting-commute-cover}
+% ================================================================
+
+\begin{definition}[Hitting time]
+\label{def:hitting-time}
+For vertices $u,v\in V$, the \emph{hitting time} $h_{uv}$ is the expected
+number of steps for a simple random walk starting at $u$ to visit $v$ for the
+first time.
+\end{definition}
+
+Thus $h_{vv}=0$ for first hitting, while the return-time quantity in
+\Cref{cor:return-time} asks for the first \emph{return} to $v$ after leaving
+or after at least one step.
+
+\begin{definition}[Commute time]
+\label{def:commute-time}
+The \emph{commute time} between $u$ and $v$ is
+\[
+  C_{uv} = h_{uv} + h_{vu}.
+\]
+\end{definition}
+
+Commute time is symmetric even though hitting time is not.  The walk may take
+longer to go from a low-degree bottleneck into a dense region than to come
+back, but the round trip has a clean electrical interpretation.
+
+\begin{definition}[Cover time]
+\label{def:cover-time}
+The \emph{cover time} $C(G)$ of a connected graph $G$ is the maximum, over
+starting vertices $s$, of the expected time for a simple random walk starting
+at $s$ to visit all vertices of $G$.
+\end{definition}
+
+For arbitrary connected graphs, a basic universal upper bound is
+$\Oh{mn}$.  The electric-network proof gives the sharper concrete statement
+$C(G)\le 2m(n-1)$.
+
+
+% ================================================================
+\subsection{The electrical network associated with a graph}
+\label{sub:graph-electric-network}
+% ================================================================
+
+Given a connected undirected graph $G=(V,E)$, build an electrical network by
+replacing every edge by a resistor of resistance $1$ Ohm.  If we inject one
+unit of current at vertex $a$ and remove one unit at vertex $b$, the network
+settles into a potential function $\phi:V\to\mathbb{R}$.
+
+\begin{definition}[Effective resistance]
+\label{def:effective-resistance}
+The \emph{effective resistance} $R_{ab}$ between vertices $a$ and $b$ is the
+voltage difference needed to send one unit of current from $a$ to $b$:
+\[
+  R_{ab} = \phi(a)-\phi(b),
+\]
+with the normalization that the total injected current is $1$.
+\end{definition}
+
+The potentials are governed by two classical laws.
+
+\begin{itemize}[nosep, leftmargin=*]
+  \item \textbf{Ohm's law:} along an edge $(x,y)$, current equals voltage
+        drop divided by resistance.  With unit resistors,
+        $I_{xy}=\phi(x)-\phi(y)$.
+  \item \textbf{Kirchhoff's law:} at every vertex other than the source and
+        sink, total incoming current equals total outgoing current.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=18pt, inner sep=0pt},
+  src/.style={circle, draw=accent, fill=accent!12, minimum size=20pt, inner sep=0pt},
+  sink/.style={circle, draw=orange!70!black, fill=orange!12, minimum size=20pt, inner sep=0pt}]
+  \node[src] (a) at (0,0) {$a$};
+  \node[nd] (x) at (1.5,0.9) {$x$};
+  \node[nd] (y) at (1.5,-0.9) {$y$};
+  \node[sink] (b) at (3,0) {$b$};
+  \draw[gray!60] (a) -- (x) -- (b);
+  \draw[gray!60] (a) -- (y) -- (b);
+  \draw[gray!60] (x) -- (y);
+  \draw[-{Latex[length=4pt]}, accent, very thick] (-0.8,0) -- (a);
+  \draw[-{Latex[length=4pt]}, orange!70!black, very thick] (b) -- (3.8,0);
+  \node[font=\scriptsize\sffamily, text=accent, below=15pt of a]
+       {inject $1$};
+  \node[font=\scriptsize\sffamily, text=orange!70!black, below=15pt of b]
+       {remove $1$};
+\end{tikzpicture}
+\end{center}
+
+
+% ================================================================
+\subsection{Commute time equals resistance}
+\label{sub:commute-resistance}
+% ================================================================
+
+\begin{theorem}[Commute time identity]
+\label{thm:commute-resistance}
+For the simple random walk on a connected undirected graph with $m$ edges,
+\[
+  C_{uv} = h_{uv}+h_{vu} = 2m\,R_{uv}.
+\]
+\end{theorem}
+
+The theorem is the bridge between probability and electricity.  A graph
+bottleneck has large effective resistance, and therefore large commute time.
+Many parallel paths have small effective resistance, and therefore the walk
+commutes quickly between the endpoints.
+
+\begin{example}[Two parallel paths]
+\label{ex:parallel-paths-resistance}
+Consider the graph with two internally disjoint length-two paths from $a$ to
+$b$:
+\[
+  a-x-b
+  \qquad\text{and}\qquad
+  a-y-b.
+\]
+There are $m=4$ edges.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt},
+  src/.style={circle, draw=accent, fill=accent!12, minimum size=20pt, inner sep=0pt},
+  sink/.style={circle, draw=orange!70!black, fill=orange!12, minimum size=20pt, inner sep=0pt}]
+  \node[src] (a) at (0,0) {$a$};
+  \node[nd] (x) at (1.5,0.9) {$x$};
+  \node[nd] (y) at (1.5,-0.9) {$y$};
+  \node[sink] (b) at (3,0) {$b$};
+  \draw[gray!60] (a) -- node[above left] {$1$} (x) -- node[above right] {$1$} (b);
+  \draw[gray!60] (a) -- node[below left] {$1$} (y) -- node[below right] {$1$} (b);
+  \node[font=\scriptsize\sffamily, text=gray!55] at (1.5,-1.55)
+       {two resistances $2$ in parallel};
+\end{tikzpicture}
+\end{center}
+
+Each path has resistance $2$, and the two paths are in parallel, so
+\[
+  R_{ab} = \left(\frac12+\frac12\right)^{-1} = 1.
+\]
+The commute-time identity predicts
+\[
+  C_{ab}=2mR_{ab}=8.
+\]
+We can verify this directly.  Let $H=h_{ab}$ and let $K$ be the expected time
+to hit $b$ from either $x$ or $y$.  Then
+\[
+  H = 1+K,
+  \qquad
+  K = 1 + \frac12 H.
+\]
+Solving gives $H=4$.  By symmetry $h_{ba}=4$, hence
+$C_{ab}=h_{ab}+h_{ba}=8$, exactly as the electrical calculation predicted.
+\end{example}
+
+\begin{formaldetails}[Deriving the commute-time identity]
+Fix distinct vertices $u,v$.  For a function $f$ on the vertices, write
+$(Lf)(x)=d(x)f(x)-\sum_{y\sim x}f(y)$ for the graph Laplacian.
+Let $f_v(x)=h_{xv}$.  Conditioning on the first step gives
+$(Lf_v)(x)=d(x)$ for every $x\ne v$.  The sum of the entries of $Lf_v$
+is zero because the two contributions from each undirected edge cancel.
+Since $\sum_x d(x)=2m$, the remaining entry is
+$(Lf_v)(v)=d(v)-2m$.  Thus $Lf_v=d-2m\mathbf{1}_v$, where
+$\mathbf{1}_v$ is the indicator of vertex $v$.
+
+Subtracting the analogous equation for $f_u$ cancels the degree terms:
+\[
+  L\left(\frac{f_v-f_u}{2m}\right)
+  =\mathbf{1}_u-\mathbf{1}_v.
+\]
+This is Kirchhoff's current law for unit resistances, with one unit of
+current injected at $u$ and withdrawn at $v$.  The voltage solution
+is unique up to a constant: the difference of any two solutions is
+harmonic at every vertex, so its maximum propagates to all neighbors
+and, by connectivity, to the whole graph.  Hence for
+$V=(f_v-f_u)/(2m)$ the effective resistance is the voltage drop per
+unit current,
+\[
+  R_{uv}=V(u)-V(v)=\frac{h_{uv}+h_{vu}}{2m},
+\]
+using $h_{uu}=h_{vv}=0$.
+\end{formaldetails}
+
+\begin{corollary}
+\label{cor:resistance-distance}
+For any vertices $u,v$,
+\[
+  R_{uv} \le \operatorname{dist}(u,v).
+\]
+In particular, if $(u,v)\in E$, then $R_{uv}\le 1$ and
+$C_{uv}\le 2m$.
+\end{corollary}
+
+\noindent\emph{Reason.}
+The shortest path from $u$ to $v$ is a chain of $\operatorname{dist}(u,v)$
+unit resistors in series.  Adding the remaining edges of the graph can only
+create additional parallel routes, which cannot increase effective
+resistance.
+\hfill$\square$
+
+
+% ================================================================
+\subsection{Universal cover-time bound}
+\label{sub:cover-time-bound}
+% ================================================================
+
+\begin{theorem}[Aleliunas--Karp--Lipton--Lovasz--Rackoff bound]
+\label{thm:cover-time-bound}
+For every connected undirected graph $G$ with $n$ vertices and $m$ edges,
+\[
+  C(G) \le 2m(n-1).
+\]
+\end{theorem}
+
+\noindent\emph{Proof.}
+Fix a spanning tree $T$ of $G$ and perform a depth-first traversal of $T$,
+starting from the chosen initial vertex.  This traversal crosses every tree
+edge once in each direction, so it has $2(n-1)$ directed edge moves.
+
+Now use the traversal only as a certificate for an order in which all
+vertices can be reached.  For each tree edge $\{u,v\}$, the expected time to
+go from $u$ to $v$ plus the expected time to go back from $v$ to $u$ is the
+commute time $C_{uv}$.  By \Cref{cor:resistance-distance}, because
+$\{u,v\}$ is an edge of $G$,
+\[
+  C_{uv}\le 2m.
+\]
+Summing this bound over the $n-1$ tree edges gives
+\[
+  \mathbb{E}[\text{time to realize the traversal}]
+  \le
+  \sum_{\{u,v\}\in T} C_{uv}
+  \le
+  2m(n-1).
+\]
+The walk may cover the graph earlier than this planned traversal, so the same
+quantity bounds the cover time.
+\hfill$\square$
+
+\begin{example}[Some cover-time scales]
+\label{ex:cover-time-scales}
+The bound is universal, but not always tight.
+\[
+\begin{array}{ccl}
+K_n      &:& \Theta(n\log n),\\
+\text{path or cycle} &:& \Theta(n^2),\\
+\text{lollipop graph} &:& \Theta(n^3).
+\end{array}
+\]
+The lollipop graph, a clique attached to a path, is the standard example
+showing that the $\Theta(n^3)$ worst-case order is real.
+\end{example}
+
+As before, Markov's inequality turns the expected cover-time bound into a
+one-sided randomized exploration guarantee:
+\[
+  \Pr[\text{not covered after } a \text{ steps}]
+  \le
+  \frac{C(G)}{a}.
+\]
+Thus a walk of length $4m(n-1)$ covers the graph with probability at least
+$1/2$, and independent repetitions amplify the success probability.

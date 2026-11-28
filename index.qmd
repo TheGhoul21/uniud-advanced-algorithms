@@ -224,6 +224,12 @@ footer.footer { display: none !important; }
     <a class="aa-sidebar-link" href="notebooks/07-keyword-tree.qmd">Keyword Tree</a>
     <a class="aa-sidebar-link" href="notebooks/08-rabin-karp.qmd">Rabin-Karp</a>
     <a class="aa-sidebar-link" href="notebooks/09-shift-and.qmd">Shift-And</a>
+    <div style="height:1px; background:rgba(0,0,0,0.08); margin:8px 0;"></div>
+    <div class="aa-sidebar-label">Advanced Topics</div>
+    <a class="aa-sidebar-link" href="notebooks/10-landau-vishkin.qmd">Landau-Vishkin</a>
+    <a class="aa-sidebar-link" href="notebooks/11-randomized-intro.qmd">Randomized Intro</a>
+    <a class="aa-sidebar-link" href="notebooks/12-randqs.qmd">RandQS</a>
+    <a class="aa-sidebar-link" href="notebooks/13-min-cut.qmd">Min-Cut &amp; BPP</a>
   </nav>
 
   <!-- Canvas — card grid -->
@@ -288,8 +294,40 @@ footer.footer { display: none !important; }
 
     </div>
 
-    <!-- Lecture Notes link -->
+    <!-- Advanced Topics -->
     <div style="margin-top: 2rem; border-top: 1px solid #e0d9c8; padding-top: 1.5rem;">
+      <div class="chapter-label">Advanced Topics</div>
+      <div class="card-grid">
+
+        <a class="algo-card" href="notebooks/10-landau-vishkin.qmd">
+          <span class="card-num">10</span>
+          <span class="card-title">Landau-Vishkin</span>
+          <span class="card-desc">Approximate matching with diagonal DP reformulation and LCA optimization</span>
+        </a>
+
+        <a class="algo-card" href="notebooks/11-randomized-intro.qmd">
+          <span class="card-num">11</span>
+          <span class="card-title">Randomized Algorithms</span>
+          <span class="card-desc">How randomization breaks worst-case inputs and guarantees expected time</span>
+        </a>
+
+        <a class="algo-card" href="notebooks/12-randqs.qmd">
+          <span class="card-num">12</span>
+          <span class="card-title">Randomized Quicksort</span>
+          <span class="card-desc">Step-by-step partitioning and recursion tree with random pivot selection</span>
+        </a>
+
+        <a class="algo-card" href="notebooks/13-min-cut.qmd">
+          <span class="card-num">13</span>
+          <span class="card-title">Min-Cut &amp; BPP</span>
+          <span class="card-desc">Karger's contraction algorithm, Monte Carlo amplification, and Binary Planar Partition</span>
+        </a>
+
+      </div>
+    </div>
+
+    <!-- Lecture Notes link -->
+    <div style="margin-top: 1.5rem; border-top: 1px solid #e0d9c8; padding-top: 1.5rem;">
       <div class="chapter-label">Lecture Notes</div>
       <a class="algo-card" href="notes.qmd">
         <span class="card-num">PDF</span>
@@ -305,8 +343,8 @@ footer.footer { display: none !important; }
 <!-- Bottom bar -->
 <div class="landing-bottom">
   <div class="bot-left">
-    <span class="bot-pill">9 notebooks</span>
-    <span>Chapter 1 — String Matching</span>
+    <span class="bot-pill">13 notebooks</span>
+    <span>String Matching + Advanced Topics</span>
   </div>
   <div class="bot-right">All interactive · runs in-browser</div>
 </div>

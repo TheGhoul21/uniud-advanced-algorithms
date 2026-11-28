@@ -1,0 +1,270 @@
+---
+title: "Randomized Quicksort (RandQS)"
+subtitle: "Interactive visualizations for Chapter 12 of the Advanced Algorithms notes"
+engine: knitr
+format:
+  live-html:
+    toc: true
+    toc-depth: 2
+    pyodide:
+      packages:
+        - matplotlib
+        - numpy
+      cell-options:
+        autorun: true
+        edit: false
+        echo: false
+---
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import numpy as np
+import random
+
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 12,
+    "figure.facecolor": "#fafafa",
+    "figure.dpi": 120,
+    "savefig.dpi": 120,
+})
+
+COLORS = {
+    "pivot": "#FFC107",
+    "left": "#90CAF9",
+    "right": "#F48FB1",
+    "sorted": "#4CAF50",
+    "default": "#E0E0E0",
+}
+
+
+def draw_partition_state(arr, lo, hi, pi, pivot_val, phase, comps):
+    """Visualize array during partition."""
+    n = len(arr)
+    fig, ax = plt.subplots(figsize=(max(8, n * 0.45), 3))
+
+    ax.set_xlim(-0.5, n - 0.5)
+    ax.set_ylim(0, max(arr) + 1.5)
+
+    for i in range(n):
+        if i < lo or i >= hi:
+            color = "#AAA"
+            alpha = 0.3
+        elif i == pi:
+            color = COLORS["pivot"]
+            alpha = 1.0
+        elif i < lo + (hi - lo) // 2:
+            color = COLORS["left"]
+            alpha = 1.0
+        else:
+            color = COLORS["right"]
+            alpha = 1.0
+
+        rect = mpatches.Rectangle(
+            (i - 0.35, 0), 0.7, arr[i],
+            facecolor=color, edgecolor="#555", linewidth=1.2, alpha=alpha
+        )
+        ax.add_patch(rect)
+        ax.text(i, arr[i] + 0.25, str(arr[i]), ha="center", va="bottom",
+               fontsize=9, fontweight="bold")
+
+    ax.plot([lo - 0.5, hi - 0.5], [-0.4, -0.4], "k-", linewidth=2)
+    ax.text((lo + hi) / 2 - 0.5, -0.7, f"range [{lo}, {hi})", ha="center",
+           fontsize=10, color="#555")
+
+    if phase == "partition":
+        title = f"After partition: pivot {pivot_val} at index {pi} | {comps} comparisons"
+    else:
+        title = f"Partition range [{lo}, {hi}) | {comps} comparisons so far"
+
+    ax.set_title(title, fontsize=12, fontweight="bold", pad=10)
+    ax.set_ylabel("Value", fontsize=10)
+    ax.set_xticks(range(n))
+    ax.set_xticklabels([str(i) for i in range(n)], fontsize=8)
+    ax.set_yticks([])
+
+    plt.tight_layout()
+    plt.show()
+
+
+def draw_recursion_tree(n):
+    """Visualize recursion tree for good vs bad splits."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+    # Balanced tree (good pivots)
+    ax = axes[0]
+    depths_good = []
+    d = 0
+    remaining = n
+    while remaining > 1:
+        remaining = remaining // 2
+        depths_good.append(2**d)
+        d += 1
+
+    ax.bar(range(len(depths_good)), depths_good, color=COLORS["left"],
+           edgecolor="#555", alpha=0.7)
+    ax.set_ylabel("Number of nodes", fontsize=10)
+    ax.set_xlabel("Recursion depth", fontsize=10)
+    ax.set_title(f"Balanced splits (good pivots)\nDepth = O(log n)", fontsize=11, fontweight="bold")
+    ax.set_yscale("log")
+
+    # Unbalanced tree (bad pivots)
+    ax = axes[1]
+    depths_bad = list(range(min(n, 8)))
+    bars_bad = [max(1, n - d) for d in depths_bad]
+    ax.bar(range(len(bars_bad)), bars_bad, color=COLORS["right"],
+           edgecolor="#555", alpha=0.7)
+    ax.set_ylabel("Work at this depth", fontsize=10)
+    ax.set_xlabel("Recursion depth", fontsize=10)
+    ax.set_title(f"Unbalanced splits (bad pivots)\nDepth = O(n)", fontsize=11, fontweight="bold")
+
+    fig.suptitle(
+        f"Recursion tree comparison: n = {n}\nRandomization keeps us closer to balanced on average",
+        fontsize=11, fontweight="bold", y=0.98
+    )
+
+    plt.tight_layout()
+    plt.show()
+```
+
+## Algorithm Overview
+
+**Randomized Quicksort:**
+
+1. **Choose** a **random** element as the pivot
+2. **Partition**: elements < pivot go left, elements > pivot go right
+3. **Recurse** on left and right subarrays
+
+**Key property:** Each element is equally likely to be chosen as pivot, breaking adversarial input patterns. **Expected time:** $O(n \log n)$.
+
+## Step-by-Step Partitioning
+
+Watch a complete quicksort trace on your input. Each step shows the current subarray being partitioned and where the chosen pivot ends up.
+
+```{ojs}
+//| echo: false
+viewof arr_randqs = Inputs.text({label: "Array (space-separated):", value: "5 2 8 1 9 3", width: 400})
+viewof step_randqs = Inputs.range([0, 10], {step: 1, value: 0, label: "Step:"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+#| input: [arr_randqs, step_randqs]
+#| define: [steps_randqs, total_comps]
+
+import random
+import copy
+
+class RandQSTrace:
+    def __init__(self, arr):
+        self.arr = list(arr)
+        self.steps = []
+        self.comparisons = 0
+
+    def trace(self):
+        self._qs(0, len(self.arr), 0)
+        return self.steps, self.comparisons
+
+    def _qs(self, lo, hi, depth):
+        if lo >= hi:
+            return
+
+        self.steps.append({
+            "phase": "select",
+            "arr": copy.copy(self.arr),
+            "lo": lo, "hi": hi,
+            "depth": depth,
+            "comparisons": self.comparisons,
+        })
+
+        pi = random.randint(lo, hi - 1)
+        pivot_val = self.arr[pi]
+
+        self.arr[pi], self.arr[hi - 1] = self.arr[hi - 1], self.arr[pi]
+
+        i = lo
+        for j in range(lo, hi - 1):
+            self.comparisons += 1
+            if self.arr[j] < pivot_val:
+                self.arr[i], self.arr[j] = self.arr[j], self.arr[i]
+                i += 1
+
+        self.arr[i], self.arr[hi - 1] = self.arr[hi - 1], self.arr[i]
+
+        self.steps.append({
+            "phase": "partition",
+            "arr": copy.copy(self.arr),
+            "lo": lo, "hi": hi, "pi": i,
+            "pivot_val": pivot_val,
+            "depth": depth,
+            "comparisons": self.comparisons,
+        })
+
+        self._qs(lo, i, depth + 1)
+        self._qs(i + 1, hi, depth + 1)
+
+try:
+    arr = [int(x) for x in arr_randqs.split()]
+    if arr:
+        tracer = RandQSTrace(arr)
+        steps_randqs, total_comps = tracer.trace()
+    else:
+        steps_randqs, total_comps = [], 0
+except:
+    steps_randqs, total_comps = [], 0
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [arr_randqs, step_randqs, steps_randqs, total_comps]
+
+if steps_randqs and int(step_randqs) < len(steps_randqs):
+    step = steps_randqs[int(step_randqs)]
+    draw_partition_state(
+        step["arr"],
+        step["lo"],
+        step["hi"],
+        step.get("pi", None),
+        step.get("pivot_val", None),
+        step["phase"],
+        step["comparisons"]
+    )
+    print(f"Step {int(step_randqs)+1}/{len(steps_randqs)} | Total comparisons: {total_comps}")
+elif steps_randqs:
+    print(f"Total steps: {len(steps_randqs)} | Total comparisons: {total_comps}")
+else:
+    print("Enter valid array to trace")
+```
+
+## Recursion Tree Structure
+
+The efficiency of quicksort depends on **pivot balance**. Randomization ensures pivots are not consistently bad — on average, you get a balanced tree with depth $O(\log n)$ and total time $O(n \log n)$.
+
+```{ojs}
+//| echo: false
+viewof n_tree = Inputs.range([4, 12], {step: 1, value: 8, label: "Array size n:"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [n_tree]
+
+draw_recursion_tree(int(n_tree))
+```
+
+## Analysis
+
+- **Deterministic worst-case** (always choose first element): $O(n^2)$ on sorted input
+- **Randomized expected**: $O(n \log n)$ for any input — the randomness is in the algorithm, not the input
+- **High-probability bound**: With overwhelming probability (over the randomness), quicksort runs in $O(n \log n)$ time on any input
+
+This is the power of randomization: **trading worst-case guarantee for expected-time guarantee**.

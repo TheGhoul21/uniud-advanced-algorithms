@@ -1,0 +1,307 @@
+% ================================================================
+%  Chapter section: Randomized 2-SAT
+%  Lectures 17--18: 2-SAT via random walks
+% ================================================================
+
+\section{Randomized 2-SAT}
+\label{sec:rand-2sat}
+
+The algorithms in the previous sections used randomness to avoid bad pivot
+choices or bad contraction orders.  Here randomness plays a different role:
+we walk through the space of truth assignments and use the violated clauses
+as local hints for where to move next.
+
+The problem is deliberately special.  General SAT is NP-complete, and even
+3-SAT is already hard.  But 2-SAT has enough structure that a very simple
+random walk can solve it with one-sided error.
+
+
+% ================================================================
+\subsection{The 2-CNF setting}
+\label{sub:two-cnf}
+% ================================================================
+
+A \emph{literal} is either a Boolean variable $x$ or its negation $\neg x$.
+A \emph{clause} is a disjunction of literals, and a formula is in
+\emph{conjunctive normal form} (CNF) when it is an AND of clauses.
+
+\Needspace{7\baselineskip}
+\begin{definition}[2-CNF formula]
+\label{def:two-cnf}
+A Boolean formula $\varphi$ is in \emph{2-CNF} if it has the form
+\[
+  \varphi = C_1 \wedge C_2 \wedge \cdots \wedge C_m,
+  \qquad
+  C_j = (\ell_{j,1} \vee \ell_{j,2}),
+\]
+where every $\ell_{j,t}$ is a literal.
+\end{definition}
+
+So every constraint mentions at most two variables.  The formula is
+\emph{satisfied} by an assignment $A$ when every clause contains at least one
+literal that evaluates to true under $A$.
+
+\aside{There is also a deterministic polynomial-time algorithm for 2-SAT:
+replace $(a \vee b)$ by the implications $(\neg a \Rightarrow b)$ and
+$(\neg b \Rightarrow a)$, then test strongly connected components in the
+implication graph.  The randomized algorithm below is not needed for
+polynomiality; it is useful because its analysis introduces random walks.}
+
+The key local observation is this:
+
+\begin{observation}
+\label{obs:unsat-clause-hint}
+Let $A$ be a current assignment and let $C = (\ell_1 \vee \ell_2)$ be a clause
+that is false under $A$.  If $A^\star$ is any satisfying assignment, then
+$A$ and $A^\star$ disagree on at least one of the variables appearing in $C$.
+\end{observation}
+
+Indeed, both literals are false under $A$, while at least one of them must be
+true under $A^\star$.  Thus the violated clause points at a small set of
+variables where the current assignment is not fully aligned with a satisfying
+one.
+
+
+% ================================================================
+\subsection{The algorithm}
+\label{sub:walk-2sat-algorithm}
+% ================================================================
+
+\begin{algorithm}[H]
+\caption{RandomWalk-2SAT}
+\label{alg:walk-2sat}
+\KwIn{a 2-CNF formula $\varphi$ over $n$ variables}
+\KwOut{\textsc{sat}, or \textsc{unknown}}
+Choose an arbitrary initial assignment $A$\;
+\For{$t \gets 1$ \KwTo $2n^2$}{
+  \If{$A$ satisfies $\varphi$}{\Return \textsc{sat}\;}
+  Choose any clause $C = (\ell_1 \vee \ell_2)$ not satisfied by $A$\;
+  Choose one of the two literals of $C$ uniformly at random\;
+  Flip the variable of that literal in $A$\;
+}
+\If{$A$ satisfies $\varphi$}{\Return \textsc{sat}\;}
+\Return \textsc{unknown}\;
+\end{algorithm}
+
+The algorithm never returns \textsc{sat} unless it has explicitly found a
+satisfying assignment.  Therefore an unsatisfiable formula is never falsely
+accepted.  The only possible error is on a satisfiable formula: we may fail to
+find a satisfying assignment within the allotted number of steps.
+
+\aside{If a clause has only one literal, or the same variable appears twice,
+the same idea still works after the obvious simplification.  In the clean
+analysis we assume two literals over two variables.}
+
+
+% ================================================================
+\subsection{A concrete run}
+\label{sub:walk-2sat-example}
+% ================================================================
+
+Let
+\[
+  \varphi =
+  (x_1 \vee x_2)
+  \wedge (x_1 \vee \neg x_2)
+  \wedge (\neg x_1 \vee x_2)
+  \wedge (\neg x_1 \vee x_3).
+\]
+The first three clauses force $x_1=x_2=\textsc{true}$; the last one then
+forces $x_3=\textsc{true}$.  So the satisfying assignment is
+\[
+  A^\star = (1,1,1).
+\]
+
+Start instead from $A_0=(0,0,0)$.  One possible execution is:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{c c c c}
+  \toprule
+  step & assignment & false clause and flip & agreements \\
+  \midrule
+  $0$ & $000$ & $(x_1 \vee x_2)$, flip $x_2$ & $0 \to 1$ \\
+  $1$ & $010$ & $(x_1 \vee \neg x_2)$, flip $x_1$ & $1 \to 2$ \\
+  $2$ & $110$ & $(\neg x_1 \vee x_3)$, flip $x_1$ & $2 \to 1$ \\
+  $3$ & $010$ & $(x_1 \vee \neg x_2)$, flip $x_1$ & $1 \to 2$ \\
+  $4$ & $110$ & $(\neg x_1 \vee x_3)$, flip $x_3$ & $2 \to 3$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+The third move is a bad random choice: the clause
+$(\neg x_1 \vee x_3)$ is false under $110$, and flipping $x_1$ moves us away
+from $A^\star$.  But the clause is still useful: one of its two variables
+must be wrong, and choosing uniformly gives at least a one-half chance of
+moving in the right direction.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  box/.style={rectangle, draw=gray!55, fill=white, rounded corners=2pt,
+              minimum width=0.9cm, minimum height=0.45cm, inner sep=2pt},
+  good/.style={-{Latex[length=4pt]}, accent, very thick},
+  bad/.style={-{Latex[length=4pt]}, orange!70!black, very thick}]
+  \node[box] (a0) at (0,0) {$000$};
+  \node[box] (a1) at (1.5,0) {$010$};
+  \node[box] (a2) at (3.0,0) {$110$};
+  \node[box] (a3) at (4.5,0) {$010$};
+  \node[box] (a4) at (6.0,0) {$110$};
+  \node[box, draw=accent, fill=accent!10] (a5) at (7.5,0) {$111$};
+  \draw[good] (a0) -- node[above] {$+1$} (a1);
+  \draw[good] (a1) -- node[above] {$+1$} (a2);
+  \draw[bad]  (a2) -- node[above] {$-1$} (a3);
+  \draw[good] (a3) -- node[above] {$+1$} (a4);
+  \draw[good] (a4) -- node[above] {$+1$} (a5);
+  \node[font=\scriptsize\sffamily, text=gray!55, below=8pt of a5]
+       {satisfying};
+\end{tikzpicture}
+\end{center}
+
+
+% ================================================================
+\subsection{Tracking progress toward a hidden solution}
+\label{sub:walk-2sat-analysis}
+% ================================================================
+
+Assume that $\varphi$ is satisfiable, and fix one satisfying assignment
+$A^\star$.  The algorithm does not know $A^\star$; it exists only in the
+analysis.
+
+Let
+\[
+  X_t = |\{i : A_t(x_i) = A^\star(x_i)\}|
+\]
+be the number of variables on which the current assignment agrees with
+$A^\star$ after $t$ flips.  The value $X_t$ lies in
+$\{0,1,\ldots,n\}$, and $X_t=n$ means that $A_t=A^\star$, hence the formula is
+satisfied.
+
+At a nonterminal step the algorithm chooses a false clause
+$C=(\ell_1\vee\ell_2)$.  By \Cref{obs:unsat-clause-hint}, at least one of the
+two variables in $C$ disagrees with $A^\star$.  If we flip such a variable,
+$X_t$ increases by $1$.  If we flip a variable that already agrees with
+$A^\star$, $X_t$ decreases by $1$.  Since the algorithm chooses uniformly
+between the two literals,
+\[
+  \Pr[X_{t+1}=X_t+1 \mid A_t] \ge \frac12.
+\]
+
+This is the whole reason 2-SAT is special here.  A violated 2-clause contains
+only two possible flips, and at least one of them moves us closer to the
+hidden satisfying assignment.  \Cref{fig:2sat-agreement-walk} shows the two
+directions of progress for six variables.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=0.72cm, y=1cm,
+  st/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt},
+  good/.style={draw=accent, very thick},
+  bad/.style={draw=orange!70!black, very thick}]
+  \foreach \i in {0,...,6} {
+    \node[st] (s\i) at (\i, 0) {$\i$};
+  }
+  \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6}
+    \draw[good, -{Latex[length=4pt]}] (s\i) to[bend left=25] (s\j);
+  \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5} {
+    \draw[bad, -{Latex[length=4pt]}] (s\j) to[bend left=25] (s\i);
+  }
+  \node[font=\scriptsize\sffamily, text=accent, above=7pt of s5]
+       {closer to $A^\star$};
+  \node[font=\scriptsize\sffamily, text=orange!70!black, below=7pt of s2]
+       {farther from $A^\star$};
+  \node[font=\scriptsize\sffamily, text=gray!55, below=17pt of s0]
+       {$0$ agreements};
+  \node[font=\scriptsize\sffamily, text=gray!55, below=17pt of s6]
+       {$n=6$ agreements};
+\end{tikzpicture}
+\caption{Agreement count for six variables. Green arrows increase
+  agreement with $A^\star$ and orange arrows decrease it. The diagram
+  shows the possible moves before the algorithm finds a solution.}
+\label{fig:2sat-agreement-walk}
+\end{figure}
+
+
+% ================================================================
+\subsection{Hitting time on a line}
+\label{sub:line-hitting-time}
+% ================================================================
+
+To bound the running time, compare $X_t$ with the following one-dimensional
+walk on $\{0,1,\ldots,n\}$:
+
+\begin{itemize}[nosep, leftmargin=*]
+  \item state $n$ is absorbing;
+  \item from $i \in \{1,\ldots,n-1\}$ the walk moves to $i+1$ or $i-1$ with
+        probability $1/2$ each;
+  \item from $0$ the walk moves to $1$ in one step.
+\end{itemize}
+
+Let $H_i$ be the expected number of steps needed to hit $n$ starting from
+state $i$.  Then
+\[
+  H_n = 0,\qquad H_0 = 1 + H_1,
+\]
+and for $1 \le i \le n-1$,
+\[
+  H_i = 1 + \frac12 H_{i-1} + \frac12 H_{i+1}.
+\]
+The solution is
+\[
+  H_i = n^2 - i^2.
+\]
+In particular, even from the worst possible starting point,
+\[
+  H_0 = n^2.
+\]
+
+The function $H_i$ also measures the work still ahead in the actual
+algorithm.  At $i=2$, for instance, a move to $3$ lowers $H_i$ by $5$,
+while a move to $1$ raises it by $3$.  With equal chances, the expected
+decrease is $1$.  Giving the rightward move a higher probability can
+only increase that decrease.
+
+\begin{formaldetails}[From the line walk to the assignment process]
+Let $T$ be the first satisfying step in the walk run without a cutoff,
+and freeze the assignment at that step.  Given any history with
+$t<T$ and $X_t=i$, a rightward move has probability at least $1/2$.
+Since $H_{i+1}\le H_{i-1}$, the recurrence for the line walk gives
+\[
+  \mathbb E[H_{X_{t+1}}\mid\text{history through }t]\le H_i-1.
+\]
+At $i=0$ the next move is to $1$, so the same inequality follows from
+$H_0=1+H_1$.  After stopping the potential stays constant.  Taking
+expectations and summing over $0\le t<k$ gives
+\[
+  \mathbb E[\min(T,k)]
+  =\sum_{t=0}^{k-1}\Pr(T>t)
+  \le H_{X_0}-\mathbb E[H_{X_k}]
+  \le H_{X_0}.
+\]
+Letting $k$ grow yields $\mathbb E[T]\le H_{X_0}\le n^2$.  This
+argument works even when the chance of moving right depends on the
+whole assignment or on earlier clause choices.
+\end{formaldetails}
+
+\begin{theorem}[One run of RandomWalk-2SAT]
+\label{thm:walk-2sat}
+If $\varphi$ is satisfiable, \Cref{alg:walk-2sat} returns \textsc{sat} with
+probability at least $1/2$.  If $\varphi$ is unsatisfiable, it never returns
+\textsc{sat}.
+\end{theorem}
+
+\noindent\emph{Proof.}
+For satisfiable $\varphi$, let $T$ be the first time the walk reaches a
+satisfying assignment.  From the hitting-time calculation,
+$\mathbb{E}[T]\le n^2$.  By Markov's inequality,
+\[
+  \Pr[T > 2n^2] \le \frac{\mathbb{E}[T]}{2n^2} \le \frac12.
+\]
+Thus the probability of success within $2n^2$ steps is at least $1/2$.
+For unsatisfiable $\varphi$, the algorithm only accepts after checking that
+the current assignment satisfies all clauses, which never happens.
+\hfill$\square$
+
+\aside{This is a one-sided Monte Carlo algorithm: false positives are
+impossible, false negatives are possible.  Independent repetitions reduce the
+false-negative probability exactly as in the amplification analysis for
+Karger's algorithm.}

@@ -3489,6 +3489,9 @@ This is exactly the problem KMP solved for a single pattern with the $sp'$
 table: instead of restarting from scratch, jump to the longest proper
 suffix of what we have matched so far that is itself a prefix of some
 pattern, and continue from there.
+\aside{Failure links in $K(\mathcal{P})$ are the direct multi-pattern
+generalisation of the $sp'$ values in KMP: both encode ``the longest
+previously matched prefix you can fall back to''.}%
 For multiple patterns the same idea generalises: after a match or a
 mismatch we follow a \textbf{failure link} to the node in
 $K(\mathcal{P})$ that represents the longest proper suffix of the current
@@ -3503,10 +3506,6 @@ character.
   proper suffix of $\alpha$ that is a prefix of some pattern in $\mathcal{P}$
   (or to the root if no such suffix exists).
 \end{definition}
-
-\aside{Failure links in $K(\mathcal{P})$ are the direct multi-pattern
-generalisation of the $sp'$ values in KMP: both encode ``the longest
-previously matched prefix you can fall back to''.}
 
 \begin{intermezzo}{Aho--Corasick and Unix \texttt{fgrep}}
 The resulting automaton was published by Alfred Aho and Margaret Corasick
@@ -3701,11 +3700,13 @@ and performing the search, together with the detailed complexity analysis.
 \subsubsection{Computing failure links}
 
 Recall that for a node $v$ in $K(\mathcal{P})$, we write $L(v)$ for
-the string of edge labels on the path from the root to $v$.
+the string composed of edge labels on the path from the root to $v$.
 The failure link of $v$ points to the node $m_v$ whose label $L(m_v)$
 is the \emph{longest proper suffix} of $L(v)$ that is also a prefix
 of some pattern in $\mathcal{P}$ --- in other words, $m_v$ is a node
 in $K(\mathcal{P})$.
+For example, in Figure~\ref{fig:keyword-tree-failure} the node for \texttt{she}
+has $L(\texttt{she}) = \texttt{she}$, and the longest proper suffix of \texttt{she} that is a prefix of some pattern is \texttt{he}, so $m_{\texttt{she}}$ is the node for \texttt{he}.
 
 \begin{lemma}
   \label{lem:failure-unique}
@@ -3736,6 +3737,8 @@ tree.
 If $v$ is at depth $d$ in the tree, then $m_v$ has depth strictly less
 than $d$ --- so by the time we process $v$, all failure links for
 shallower nodes are already known.
+For example, in Figure~\ref{fig:keyword-tree-failure} the failure link from
+\texttt{she} to \texttt{he} can be computed once we have processed the nodes for \texttt{h} and \texttt{he}.
 
 \paragraph{The algorithm.}
 For nodes at depth~1 (children of the root), the failure link always

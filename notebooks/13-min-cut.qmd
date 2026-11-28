@@ -1,0 +1,383 @@
+---
+title: "Min-Cut and Binary Planar Partition"
+subtitle: "Interactive visualizations for Chapter 13 of the Advanced Algorithms notes"
+engine: knitr
+format:
+  live-html:
+    toc: true
+    toc-depth: 2
+    pyodide:
+      packages:
+        - matplotlib
+        - numpy
+      cell-options:
+        autorun: true
+        edit: false
+        echo: false
+---
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import numpy as np
+import random
+import math
+from collections import defaultdict
+
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 12,
+    "figure.facecolor": "#fafafa",
+    "figure.dpi": 120,
+    "savefig.dpi": 120,
+})
+
+COLORS = {
+    "edge": "#90CAF9",
+    "cut_edge": "#F44336",
+    "node": "#E8F5E9",
+    "super": "#C8E6C9",
+    "accent": "#2E7D32",
+    "highlight": "#FFC107",
+}
+
+
+# ── Graph utilities ────────────────────────────────────────────────────────
+
+class Multigraph:
+    """Simple undirected multigraph as adjacency list of edge tuples."""
+    def __init__(self, n):
+        self.nodes = list(range(n))
+        self.edges = []           # list of (u, v)
+        self.node_sets = {i: frozenset([i]) for i in range(n)}
+
+    def add_edge(self, u, v):
+        self.edges.append((u, v))
+
+    def copy(self):
+        g = Multigraph(0)
+        g.nodes = list(self.nodes)
+        g.edges = list(self.edges)
+        g.node_sets = {k: v for k, v in self.node_sets.items()}
+        return g
+
+    def contract(self, edge_idx):
+        u, v = self.edges[edge_idx]
+        # merge v into u
+        new_set = self.node_sets[u] | self.node_sets[v]
+        self.node_sets[u] = new_set
+        del self.node_sets[v]
+        self.nodes = [n for n in self.nodes if n != v]
+        # redirect v -> u in all edges, remove self-loops
+        new_edges = []
+        for a, b in self.edges:
+            a2 = u if a == v else a
+            b2 = u if b == v else b
+            if a2 != b2:
+                new_edges.append((a2, b2))
+        self.edges = new_edges
+
+    def cut_size(self):
+        return len(self.edges)
+
+
+def karger_single(g: Multigraph):
+    """One run of Karger's algorithm. Returns (cut_size, steps)."""
+    g = g.copy()
+    steps = []
+    steps.append({
+        "nodes": list(g.nodes),
+        "edges": list(g.edges),
+        "node_sets": {k: set(v) for k, v in g.node_sets.items()},
+        "contracted": None,
+    })
+    while len(g.nodes) > 2:
+        idx = random.randrange(len(g.edges))
+        contracted = g.edges[idx]
+        g.contract(idx)
+        steps.append({
+            "nodes": list(g.nodes),
+            "edges": list(g.edges),
+            "node_sets": {k: set(v) for k, v in g.node_sets.items()},
+            "contracted": contracted,
+        })
+    return g.cut_size(), steps
+
+
+def make_cycle(n):
+    g = Multigraph(n)
+    for i in range(n):
+        g.add_edge(i, (i + 1) % n)
+    return g
+
+
+def make_complete(n):
+    g = Multigraph(n)
+    for i in range(n):
+        for j in range(i + 1, n):
+            g.add_edge(i, j)
+    return g
+
+
+def make_two_cliques(k):
+    """Two cliques of size k connected by a single edge — min-cut = 1."""
+    n = 2 * k
+    g = Multigraph(n)
+    for i in range(k):
+        for j in range(i + 1, k):
+            g.add_edge(i, j)
+    for i in range(k, n):
+        for j in range(i + 1, n):
+            g.add_edge(i, j)
+    g.add_edge(0, k)  # the bridge
+    return g
+
+
+# ── Drawing utilities ──────────────────────────────────────────────────────
+
+def node_positions(n, radius=1.8):
+    angles = [2 * math.pi * i / n - math.pi / 2 for i in range(n)]
+    return {i: (radius * math.cos(a), radius * math.sin(a)) for i, a in enumerate(angles)}
+
+
+def draw_karger_step(step, original_positions, title=""):
+    """Draw a single Karger contraction step."""
+    fig, ax = plt.subplots(figsize=(6, 5))
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    node_sets = step["node_sets"]
+    nodes = step["nodes"]
+    edges = step["edges"]
+
+    # super-node position = centroid of its original nodes
+    pos = {}
+    for sn, members in node_sets.items():
+        xs = [original_positions[m][0] for m in members]
+        ys = [original_positions[m][1] for m in members]
+        pos[sn] = (sum(xs) / len(xs), sum(ys) / len(ys))
+
+    # draw edges
+    for (u, v) in edges:
+        x1, y1 = pos[u]
+        x2, y2 = pos[v]
+        ax.plot([x1, x2], [y1, y2], color=COLORS["edge"],
+                linewidth=1.5, alpha=0.7, zorder=1)
+
+    # draw nodes
+    for sn in nodes:
+        x, y = pos[sn]
+        members = node_sets[sn]
+        size = 0.18 + 0.06 * len(members)
+        circle = plt.Circle((x, y), size,
+                             color=COLORS["super"] if len(members) > 1 else COLORS["node"],
+                             ec=COLORS["accent"], linewidth=1.5, zorder=2)
+        ax.add_patch(circle)
+        label = ",".join(str(m) for m in sorted(members))
+        ax.text(x, y, label, ha="center", va="center",
+                fontsize=7, fontweight="bold", zorder=3)
+
+    if step["contracted"]:
+        u, v = step["contracted"]
+        ax.set_title(f"{title}\nContracted edge ({u},{v}) → {len(nodes)} nodes left",
+                     fontsize=10, fontweight="bold")
+    else:
+        ax.set_title(f"{title}\nInitial graph: {len(nodes)} nodes", fontsize=10, fontweight="bold")
+
+    if len(nodes) == 2:
+        cut = len(edges)
+        ax.text(0, -2.4, f"Cut size = {cut}", ha="center", fontsize=12,
+                fontweight="bold", color=COLORS["cut_edge"])
+
+    ax.set_xlim(-2.8, 2.8)
+    ax.set_ylim(-2.8, 2.8)
+    plt.tight_layout()
+    plt.show()
+
+
+def draw_success_histogram(results, true_min, n_runs):
+    """Histogram of cut sizes over many runs."""
+    fig, ax = plt.subplots(figsize=(8, 4))
+    bins = range(min(results), max(results) + 2)
+    ax.hist(results, bins=list(bins), color=COLORS["edge"], edgecolor="#333",
+            linewidth=1.2, align="left")
+    ax.axvline(x=true_min, color=COLORS["cut_edge"], linewidth=2.5,
+               linestyle="--", label=f"True min-cut = {true_min}")
+    success = sum(1 for r in results if r == true_min)
+    ax.set_xlabel("Cut size returned", fontsize=11)
+    ax.set_ylabel("Number of runs", fontsize=11)
+    ax.set_title(
+        f"Karger's algorithm: {n_runs} independent runs\n"
+        f"Found min-cut in {success}/{n_runs} runs ({100*success/n_runs:.0f}%)",
+        fontsize=11, fontweight="bold"
+    )
+    ax.legend(fontsize=10)
+    plt.tight_layout()
+    plt.show()
+
+
+def draw_amplification_curve(m):
+    """Failure probability as a function of number of runs."""
+    hs = list(range(1, m * m // 2 + 2))
+    p_fail = [(1 - 2 / (m * m)) ** h for h in hs]
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.plot(hs, p_fail, color=COLORS["accent"], linewidth=2)
+    ax.axhline(y=1 / math.e, color="orange", linestyle="--", linewidth=1.5,
+               label=f"1/e ≈ {1/math.e:.3f}")
+    h_star = m * m // 2
+    ax.axvline(x=h_star, color=COLORS["cut_edge"], linestyle=":", linewidth=1.5,
+               label=f"h = m²/2 = {h_star}")
+    ax.set_xlabel("Number of runs h", fontsize=11)
+    ax.set_ylabel("Failure probability", fontsize=11)
+    ax.set_title(
+        f"Monte Carlo amplification for Karger (m = {m} vertices)\n"
+        f"Failure prob. ≤ (1 − 2/m²)^h",
+        fontsize=11, fontweight="bold"
+    )
+    ax.legend(fontsize=10)
+    ax.set_ylim(0, 1.05)
+    plt.tight_layout()
+    plt.show()
+```
+
+## Karger's Algorithm: Edge Contraction
+
+Karger's algorithm finds a minimum cut by repeatedly contracting a **random edge**. When only two super-nodes remain, the edges between them form a cut of the original graph.
+
+**Key insight:** A minimum cut of size $k$ survives as long as we never contract one of its $k$ edges. The probability of success is $\ge 2/m^2$.
+
+## Step-by-Step Contraction
+
+Watch Karger's algorithm contract a graph one step at a time. Each step merges two nodes into a super-node.
+
+```{ojs}
+//| echo: false
+viewof graph_type = Inputs.select(["Two cliques (min-cut=1)", "Cycle (min-cut=2)", "Complete K4 (min-cut=3)"], {label: "Graph:"})
+viewof step_karger = Inputs.range([0, 10], {step: 1, value: 0, label: "Step:"})
+viewof reseed = Inputs.button("Re-run (new random seed)")
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+#| input: [graph_type, reseed]
+#| define: [karger_steps, karger_positions, karger_true_min]
+
+random.seed(reseed if reseed else 0)
+
+if "Two cliques" in graph_type:
+    g = make_two_cliques(3)
+    karger_true_min = 1
+elif "Cycle" in graph_type:
+    g = make_cycle(6)
+    karger_true_min = 2
+else:
+    g = make_complete(4)
+    karger_true_min = 3
+
+n = len(g.nodes)
+karger_positions = node_positions(n)
+_, karger_steps = karger_single(g)
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [step_karger, karger_steps, karger_positions, graph_type, karger_true_min]
+
+step_idx = min(int(step_karger), len(karger_steps) - 1)
+step = karger_steps[step_idx]
+
+draw_karger_step(step, karger_positions,
+    title=f"{graph_type} | Step {step_idx}/{len(karger_steps)-1}")
+
+result = karger_steps[-1]
+found = len(result["edges"])
+status = "✓ Found min-cut!" if found == karger_true_min else f"✗ Missed (got {found}, true min = {karger_true_min})"
+print(f"Final cut size: {found}  |  True min-cut: {karger_true_min}  |  {status}")
+print(f"Total steps: {len(karger_steps)-1}")
+```
+
+## Success Rate over Many Runs
+
+Run Karger's algorithm many times on the same graph and see how often it finds the true minimum cut.
+
+```{ojs}
+//| echo: false
+viewof n_runs_hist = Inputs.range([10, 200], {step: 10, value: 50, label: "Number of runs:"})
+viewof graph_type_hist = Inputs.select(["Two cliques (min-cut=1)", "Cycle (min-cut=2)", "Complete K4 (min-cut=3)"], {label: "Graph:"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [n_runs_hist, graph_type_hist]
+
+if "Two cliques" in graph_type_hist:
+    g_hist = make_two_cliques(3)
+    true_min_hist = 1
+elif "Cycle" in graph_type_hist:
+    g_hist = make_cycle(6)
+    true_min_hist = 2
+else:
+    g_hist = make_complete(4)
+    true_min_hist = 3
+
+results_hist = []
+for _ in range(int(n_runs_hist)):
+    cut, _ = karger_single(g_hist)
+    results_hist.append(cut)
+
+draw_success_histogram(results_hist, true_min_hist, int(n_runs_hist))
+
+success_rate = sum(1 for r in results_hist if r == true_min_hist) / int(n_runs_hist)
+m_hist = len(g_hist.node_sets)  # won't work after running — capture before
+m_orig = {"Two cliques (min-cut=1)": 6, "Cycle (min-cut=2)": 6, "Complete K4 (min-cut=3)": 4}.get(graph_type_hist, 6)
+theoretical = 2 / (m_orig * (m_orig - 1))
+print(f"Empirical success rate: {100*success_rate:.1f}%")
+print(f"Theoretical lower bound (single run): {100*theoretical:.1f}%")
+```
+
+## Monte Carlo Amplification
+
+Run Karger's algorithm $h$ times, return the best result. As $h$ grows, the failure probability drops toward zero.
+
+The failure probability after $h$ runs is:
+$$\left(1 - \frac{2}{m^2}\right)^h \approx e^{-2h/m^2}$$
+
+Choosing $h = m^2/2$ gives failure probability $< 1/e$.
+
+```{ojs}
+//| echo: false
+viewof m_amp = Inputs.range([3, 12], {step: 1, value: 6, label: "Number of vertices m:"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [m_amp]
+
+draw_amplification_curve(int(m_amp))
+print(f"m = {int(m_amp)}")
+print(f"Single-run success prob ≥ 2/m² = {2/(int(m_amp)**2):.4f}")
+print(f"h = m²/2 = {int(m_amp)**2 // 2} runs needed for failure prob < 1/e")
+print(f"Total time: O(m^4) = O({int(m_amp)**4})")
+```
+
+## Key Takeaways
+
+**Min-Cut via Karger's algorithm:**
+
+- A single contraction run succeeds with probability $\ge 2/m^2 = \binom{m}{2}^{-1}$
+- The analysis uses the **chain rule**: each step's probability is conditioned on all previous steps not hitting the cut
+- Amplify by running $h = m^2/2$ times: failure probability drops below $1/e$
+- This is the **Monte Carlo trade-off**: more computation → lower error probability
+
+**The general pattern** (Monte Carlo amplification):
+$$\Pr[\text{all } h \text{ runs fail}] \le \left(1 - p\right)^h$$
+where $p$ is the single-run success probability. Choose $h = O(1/p)$ for constant failure probability.

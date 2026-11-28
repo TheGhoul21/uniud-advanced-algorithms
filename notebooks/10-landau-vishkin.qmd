@@ -1,0 +1,207 @@
+---
+title: "Landau-Vishkin Algorithm"
+subtitle: "Interactive visualizations for Chapter 10 of the Advanced Algorithms notes"
+engine: knitr
+format:
+  live-html:
+    toc: true
+    toc-depth: 3
+    pyodide:
+      packages:
+        - matplotlib
+        - numpy
+      cell-options:
+        autorun: true
+        edit: false
+        echo: false
+---
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| output: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import numpy as np
+
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 12,
+    "figure.facecolor": "#fafafa",
+    "figure.dpi": 120,
+    "savefig.dpi": 120,
+})
+
+COLORS = {
+    "match": "#4CAF50",
+    "mismatch": "#F44336",
+    "current": "#FFC107",
+    "active_band": "#90CAF9",
+    "default": "#E0E0E0",
+    "pattern": "#BBDEFB",
+    "text": "#E8F5E9",
+}
+
+
+def edit_dist_naive(T, P, k):
+    """Classic O(nm) edit distance DP for k-approximate matching."""
+    n, m = len(T), len(P)
+    A = [[float('inf')] * (n + 1) for _ in range(m + 1)]
+    A[0] = list(range(n + 1))
+    for i in range(m + 1):
+        A[i][0] = i
+
+    matches = []
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            cost = 0 if T[j-1] == P[i-1] else 1
+            A[i][j] = min(
+                A[i-1][j] + 1,
+                A[i][j-1] + 1,
+                A[i-1][j-1] + cost
+            )
+        if A[m][j] <= k:
+            matches.append(j - 1)
+
+    return A, matches
+
+
+def draw_dp_table(T, P, k):
+    """Visualize the full DP table."""
+    A, matches = edit_dist_naive(T, P, k)
+    n, m = len(T), len(P)
+
+    cell_size = 0.5
+    fig_w = max(8, (n + 2) * cell_size)
+    fig_h = max(6, (m + 2) * cell_size)
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+
+    ax.set_xlim(-1.5, n + 1)
+    ax.set_ylim(-1.5, m + 1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    for i in range(m + 1):
+        for j in range(n + 1):
+            val = A[i][j]
+            is_match_col = (j in matches and i == m)
+            color = COLORS["match"] if is_match_col else COLORS["default"]
+
+            rect = mpatches.Rectangle(
+                (j - cell_size/2, m - i - cell_size/2), cell_size * 0.95, cell_size * 0.95,
+                facecolor=color, edgecolor="#777", linewidth=0.5
+            )
+            ax.add_patch(rect)
+
+            if val != float('inf'):
+                ax.text(j, m - i, str(int(val)), ha="center", va="center",
+                       fontsize=9, fontweight="bold")
+
+    for j in range(n):
+        ax.text(j, m + 0.3, T[j], ha="center", va="center",
+               fontsize=10, fontweight="bold", color="#555")
+    for i in range(m):
+        ax.text(-0.7, m - i - 0.5, P[i], ha="center", va="center",
+               fontsize=10, fontweight="bold", color="#555")
+
+    match_count = len(matches)
+    ax.set_title(
+        f"Edit Distance DP table (k={k}) | Found {match_count} approx match(es)",
+        fontsize=11, fontweight="bold", pad=10
+    )
+    plt.tight_layout()
+    plt.show()
+
+
+def draw_diagonal_dp(T, P, k):
+    """Visualize the diagonal DP approach."""
+    n, m = len(T), len(P)
+    A, matches_classic = edit_dist_naive(T, P, k)
+
+    cell_size = 0.5
+    fig_w = max(8, (n + 2) * cell_size)
+    fig_h = max(6, (m + 2) * cell_size)
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+
+    ax.set_xlim(-1.5, n + 1)
+    ax.set_ylim(-1.5, m + 1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    for i in range(m + 1):
+        for j in range(n + 1):
+            val = A[i][j]
+            is_match_col = (j in matches_classic and i == m)
+            in_band = (val <= k)
+
+            if is_match_col:
+                color = COLORS["match"]
+            elif in_band and i > 0:
+                color = COLORS["active_band"]
+            else:
+                color = COLORS["default"]
+
+            rect = mpatches.Rectangle(
+                (j - cell_size/2, m - i - cell_size/2), cell_size * 0.95, cell_size * 0.95,
+                facecolor=color, edgecolor="#999", linewidth=0.5
+            )
+            ax.add_patch(rect)
+
+            if val != float('inf'):
+                ax.text(j, m - i, str(int(val)), ha="center", va="center",
+                       fontsize=9, fontweight="bold" if in_band else "normal")
+
+    for j in range(n):
+        ax.text(j, m + 0.3, T[j], ha="center", va="center",
+               fontsize=10, fontweight="bold", color="#555")
+    for i in range(m):
+        ax.text(-0.7, m - i - 0.5, P[i], ha="center", va="center",
+               fontsize=10, fontweight="bold", color="#555")
+
+    ax.set_title(
+        f"Diagonal DP View (k={k}) | Blue band = cells with error ≤ k",
+        fontsize=11, fontweight="bold", pad=10
+    )
+    plt.tight_layout()
+    plt.show()
+```
+
+## Edit Distance via Dynamic Programming
+
+The classic $O(nm)$ approach: fill the DP table $A[i,j]$ = minimum edit distance between $P[0..i-1]$ and any suffix of $T[0..j-1]$. We are looking for any column where $A[n, j] \le k$.
+
+```{ojs}
+//| echo: false
+viewof T_lv = Inputs.text({label: "T:", value: "acgtacgtac", width: 400})
+viewof P_lv = Inputs.text({label: "P:", value: "cgtac", width: 400})
+viewof k_lv = Inputs.range([0, 3], {step: 1, value: 1, label: "k (max errors):"})
+```
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [T_lv, P_lv, k_lv]
+
+if T_lv and P_lv and len(P_lv) <= len(T_lv):
+    draw_dp_table(T_lv, P_lv, int(k_lv))
+```
+
+## Diagonal Reformulation
+
+Landau-Vishkin **rewrites the DP table diagonally**: diagonal $d = j - i$ contains all cells $(i, j)$ where the difference between position in $P$ and position in $T$ is constant.
+
+Key insight: we only need to track the **reach** of each diagonal — how far down it extends before exceeding error threshold $k$. This thin band (width $\approx 2k$) means we process far fewer cells than the full $O(nm)$ table.
+
+```{pyodide}
+#| autorun: true
+#| edit: false
+#| input: [T_lv, P_lv, k_lv]
+
+if T_lv and P_lv and len(P_lv) <= len(T_lv):
+    draw_diagonal_dp(T_lv, P_lv, int(k_lv))
+```
+
+## Key Optimization: LCE via Suffix Tree and LCA
+
+Once you've computed the DP band, the algorithm uses **Longest Common Extension (LCE)** queries to jump along matching characters in $O(1)$ time per query. Combined with LCA preprocessing on the suffix tree, this brings the total time down to $O(k(n+m))$ — linear when $k$ is constant.

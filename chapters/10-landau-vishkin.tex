@@ -1,0 +1,720 @@
+% ================================================================
+%  Chapter section: Landau--Vishkin
+%  Lecture 12: hybrid dynamic programming + LCE via suffix tree + LCA
+% ================================================================
+
+\section{The Landau--Vishkin Algorithm}
+\label{sec:landau-vishkin}
+
+In the previous chapter we solved \emph{$k$-approximate matching} via dynamic
+programming: given a pattern $P$ of length $n$ and a text $T$ of length $m$,
+we can find every ending position in $T$ where $P$ occurs with at most $k$
+Levenshtein errors in $\Oh{nm}$ time.  For DNA-scale inputs $m$ is in the
+billions, so $\Oh{nm}$ --- even with a small constant --- is too slow.
+
+Landau and Vishkin (1989) observed that for most real queries $k$ is
+\emph{very} small relative to $n$ and $m$: a few mismatches out of a long
+pattern, or a handful of sequencing errors.  Their algorithm exploits this
+regime directly.
+
+\begin{theorem}[Landau--Vishkin]
+\label{thm:landau-vishkin}
+All positions in $T$ where $P$ occurs with at most $k$ Levenshtein errors can
+be found in $\Oh{k\,(n+m)}$ time, after $\Oh{n+m}$ preprocessing.  In
+particular, if $k = \Oh{1}$ the total time is linear.
+\end{theorem}
+
+\aside{``Hybrid'' because the algorithm mixes two worlds: \emph{dynamic
+programming}, which fills the usual edit-distance matrix but only along a
+thin band, and \emph{suffix trees}, which jump through long stretches of
+matching characters in constant time.}
+
+The algorithm has two ingredients that look independent at first, but which
+fit together beautifully:
+
+\begin{enumerate}[nosep]
+  \item A \emph{diagonal reformulation} of the DP table.  Each diagonal
+        corresponds to a specific alignment between $P$ and $T$; following a
+        diagonal downward means consuming matching characters for free.  We
+        will only keep track of \emph{how far each diagonal reaches}, not the
+        whole table.
+  \item A way to slide down a diagonal as fast as possible --- i.e., to skip
+        a run of matching characters in $\Oh{1}$.  This is exactly the
+        \emph{Longest Common Extension} (LCE) query, which the suffix tree
+        and the LCA machinery of Chapter 3 answer in constant time.
+\end{enumerate}
+
+The rest of this section unpacks both ingredients and then shows how they
+combine into an $\Oh{k(n+m)}$ algorithm.
+
+
+% ================================================================
+\subsection{The DP table, seen diagonally}
+\label{sub:lv-diagonals}
+% ================================================================
+
+Recall the edit-distance matrix $A$ of size $(n+1) \times (m+1)$:
+
+\[
+  A(i,j) \;=\; \text{min \# errors to align } P[1..i] \text{ against a suffix
+  ending at } T[j].
+\]
+
+We are looking for \emph{any} column $j$ such that $A(n, j) \le k$.  The
+classical recurrence gives us that value in $\Oh{nm}$ time.  Here we reread the
+same table from a different angle.
+
+\begin{definition}[Diagonals]
+\label{def:diagonals}
+The \emph{diagonal} of a cell $(i,j)$ is $d = j - i$.  Diagonal $d = 0$ is the
+\emph{main diagonal}.
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[x=0.65cm, y=-0.65cm,
+  cell/.style={draw=gray!40, line width=0.3pt},
+  diag/.style={draw=accent!70, line width=0.8pt},
+  maindiag/.style={draw=accent, line width=1.3pt},
+]
+  % grid 13 cols x 8 rows
+  \foreach \j in {0,...,12}{
+    \foreach \i in {0,...,7}{
+      \draw[cell] (\j,\i) rectangle +(1,1);
+      \draw[cell] (\j,\i) -- +(1,1);
+    }
+  }
+  % column numbers (top)
+  \foreach \j in {0,...,12}{
+    \node[font=\scriptsize\sffamily, text=gray!60] at (\j+0.5,-0.35) {\j};
+  }
+  % row numbers (left)
+  \foreach \i in {0,...,7}{
+    \node[font=\scriptsize\sffamily, text=gray!60, anchor=east] at (-0.1,\i+0.5) {-\i};
+  }
+  % main diagonal d=0
+  \draw[maindiag] (0,0) -- (8,8);
+  \node[font=\scriptsize\sffamily\bfseries, text=accent, anchor=south west]
+       at (7.9,7.2) {$d{=}0$};
+  % highlighted diagonals d=+3 and d=-2
+  \draw[diag, dashed] (3,0) -- (11,8);
+  \node[font=\scriptsize\sffamily, text=accent!75, anchor=south west]
+       at (10.8,6.2) {$d{=}3$};
+  \draw[diag, dashed] (0,2) -- (6,8);
+  \node[font=\scriptsize\sffamily, text=accent!75, anchor=south west]
+       at (5.8,5.2) {$d{=}-2$};
+  % axis labels
+  \node[font=\footnotesize\sffamily, text=gray!55, anchor=south]
+       at (6,-1.0) {$T$ (columns)};
+  \node[font=\footnotesize\sffamily, text=gray!55, rotate=90, anchor=south]
+       at (-0.9, 4) {$P$ (rows, going down)};
+\end{tikzpicture}
+\end{center}
+
+Why do diagonals matter?  Because moving down-right along a diagonal --- i.e.,
+from $(i,j)$ to $(i+1, j+1)$ --- corresponds to consuming one character of $P$
+and one character of $T$ simultaneously.  If those characters match, that step
+costs zero errors.  A whole run of matches is a free glide along the diagonal.
+
+The three non-diagonal moves cost exactly one error each:
+
+\begin{center}
+\begin{tabular}{lll}
+  \toprule
+  \textbf{Move in the table} & \textbf{Diagonal change} & \textbf{Cost} \\
+  \midrule
+  $(i,j) \to (i+1, j+1)$ with $P[i+1]{=}T[j+1]$ & same diagonal & $0$ (match) \\
+  $(i,j) \to (i+1, j+1)$ with $P[i+1]{\neq}T[j+1]$ & same diagonal & $1$ (sub.) \\
+  $(i,j) \to (i, j+1)$ & $d \to d{+}1$ & $1$ (insertion in $P$) \\
+  $(i,j) \to (i+1, j)$ & $d \to d{-}1$ & $1$ (deletion from $P$) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\aside{We consider diagonals in the range $d \in [-n, m]$: $n+1$ diagonals
+above the main diagonal are impossible (they'd leave the pattern), so the
+effective count is $n + m + 1$.}
+
+So an alignment of $P$ against $T[?\,..\,j^{*}]$ with exactly $d$ errors is a
+path from some cell in row $0$ to some cell in row $n$, which changes diagonal
+at most $d$ times and takes zero-cost diagonal steps in between.  This is the
+crucial shift in perspective: \textbf{errors only happen when the path changes
+diagonal or takes a substitution step; matches along the diagonal are free.}
+
+
+% ================================================================
+\subsection{\texorpdfstring{$d$-paths and the farthest-reaching idea}{d-paths and the farthest-reaching idea}}
+\label{sub:d-paths}
+% ================================================================
+
+\begin{definition}[$d$-path]
+\label{def:d-path}
+A \emph{$d$-path on diagonal $i$} is a path in the DP table that
+\begin{itemize}[nosep]
+  \item starts from row $0$,
+  \item ends on diagonal $i$,
+  \item uses exactly $d$ cost-$1$ moves (substitutions, insertions, or
+        deletions; matches are free).
+\end{itemize}
+\end{definition}
+
+The key insight: for a fixed diagonal $i$ and a fixed error budget $d$, we
+don't care about every $d$-path --- only about the one that reaches furthest.
+
+\begin{definition}[Farthest-reaching $d$-path]
+\label{def:fr-d-path}
+The \emph{farthest-reaching $d$-path on diagonal $i$}, written $f_{d,i}$, is
+the $d$-path on diagonal $i$ whose ending cell is as far down-right as
+possible.  We identify it by the \emph{row} at which it ends; the column is
+then just $\text{row} + i$.
+\end{definition}
+
+\aside{Think of it as a race: all the $d$-error alignments that land on
+diagonal $i$ run down-right simultaneously; we only track the leader.  The
+leader is the one whose alignment has consumed the most characters of $P$ so
+far.}
+
+Why is the leader enough?  Because once we hit row $n$, we have matched the
+entire pattern; the column where that happens tells us where in $T$ the match
+ended.  A shorter $d$-path on the same diagonal does \emph{strictly less} than
+the leader: it aligned a proper prefix of what the leader aligned, with the
+same error budget.  Anything that path could do later, the leader can too.
+
+\paragraph{The search space we will explore.}  We need $f_{d,i}$ only for
+$d = 0, 1, \ldots, k$ and $i = -n, \ldots, m$.  That's $(k+1)(n+m+1)$
+entries --- already much smaller than the $nm$ cells of the full DP table.
+If we can compute each entry in $\Oh{1}$, we are done in $\Oh{k(n+m)}$.
+
+
+% ================================================================
+\subsection{From $(d-1)$-paths to $d$-paths in one step}
+\label{sub:dpath-recurrence}
+% ================================================================
+
+Suppose we already know $f_{d-1,\,i-1}$, $f_{d-1,\,i}$, $f_{d-1,\,i+1}$: the
+farthest-reaching $(d-1)$-paths on the three diagonals around $i$.  How do we
+build $f_{d,i}$?
+
+There are exactly three ways a $d$-path on diagonal $i$ can spend its last
+error:
+
+\begin{enumerate}
+  \item \textbf{$R_1$ (substitution).}  Take $f_{d-1,i}$ --- already on diagonal
+        $i$ --- and pay one more substitution to take a diagonal step.  The new
+        path ends one row below $f_{d-1,i}$.
+  \item \textbf{$R_2$ (insertion).}  Take $f_{d-1,\,i-1}$ and move one column
+        right: this increases the diagonal index by one, landing on diagonal
+        $i$.  Same row, shifted column.
+  \item \textbf{$R_3$ (deletion).}  Take $f_{d-1,\,i+1}$ and move one row down:
+        this decreases the diagonal index by one, landing on diagonal $i$.
+        One row lower, same column.
+\end{enumerate}
+
+After landing on diagonal $i$ via one of $R_1, R_2, R_3$, we \emph{glide} as
+far down-right as we can along the diagonal without accumulating further
+errors.  The glide stops when $P[i+r+1] \neq T[j+r+1]$ --- i.e., at the first
+character mismatch --- or when we fall off the pattern or the text.
+
+The farthest-reaching $d$-path on diagonal $i$ is the winner of the three:
+
+\[
+  f_{d,i} \;=\; \textsf{LCE-glide}\Bigl(
+     \max\bigl\{\; f_{d-1,i}+1,\;\; f_{d-1,i-1},\;\; f_{d-1,i+1}+1\;\bigr\}
+  \Bigr).
+\]
+
+(``$+1$'' accounts for the row step taken by substitution and deletion; the
+insertion move shifts columns, not rows.)
+
+\begin{center}
+\begin{tikzpicture}[x=0.7cm, y=-0.7cm,
+  cell/.style={draw=gray!40, line width=0.25pt},
+  diag/.style={draw=gray!55, dashed, line width=0.4pt},
+  pth/.style={line width=1.1pt, -{Latex[length=4pt]}}]
+  % Three diagonals
+  \foreach \j in {0,...,9}{
+    \foreach \i in {0,...,6}{
+      \draw[cell] (\j,\i) rectangle +(1,1);
+    }
+  }
+  % diagonals i-1, i, i+1 (visual dashes)
+  \draw[diag] (0,1) -- (9,10);
+  \draw[diag] (1,0) -- (10,9);
+  \draw[diag] (2,0) -- (10,8);
+  \node[font=\scriptsize\sffamily, text=gray!70] at (9.6,7.3) {$i{-}1$};
+  \node[font=\scriptsize\sffamily, text=gray!70] at (9.6,8.3) {$i$};
+  \node[font=\scriptsize\sffamily, text=gray!70] at (9.6,9.3) {$i{+}1$};
+
+  % R1: red, substitute on diagonal i
+  \draw[pth, orange!70!black] (4.5,3.5) -- (5.5,4.5);
+  \node[font=\scriptsize\sffamily, text=orange!70!black, anchor=west]
+       at (5.6,4.5) {$R_1$ (sub)};
+  \node[circle, fill=orange!70!black, inner sep=1.4pt] at (4.5,3.5) {};
+
+  % R2: blue, insertion from diagonal i-1
+  \draw[pth, blue!65!black] (3.5,4.5) -- (4.5,4.5);
+  \node[font=\scriptsize\sffamily, text=blue!65!black, anchor=west]
+       at (4.6,4.5) {$R_2$ (ins)};
+  \node[circle, fill=blue!65!black, inner sep=1.4pt] at (3.5,4.5) {};
+
+  % R3: green, deletion from diagonal i+1
+  \draw[pth, teal!70!black] (5.5,2.5) -- (5.5,3.5);
+  \node[font=\scriptsize\sffamily, text=teal!70!black, anchor=west]
+       at (5.6,3.0) {$R_3$ (del)};
+  \node[circle, fill=teal!70!black, inner sep=1.4pt] at (5.5,2.5) {};
+
+  % glide
+  \draw[pth, accent, line width=1.3pt] (5.5,4.5) -- (8.5,7.5);
+  \node[font=\scriptsize\sffamily\bfseries, text=accent, anchor=west]
+       at (8.6,7.5) {LCE glide};
+\end{tikzpicture}
+\end{center}
+
+All three predecessor candidates give rise to a landing cell on diagonal $i$;
+we take the one that lands furthest, and from there we slide down-right along
+diagonal $i$ through matching characters.
+
+The step ``slide along diagonal $i$ through matching characters'' is exactly
+the \emph{longest common extension} between the suffix of $P$ starting at some
+row and the suffix of $T$ starting at some column.  We turn to that next.
+
+
+% ================================================================
+\begin{intermezzo}{Longest Common Extension in $\Oh{1}$}
+
+Given two strings $S_1, S_2$ and positions $i \in \{1,\ldots,|S_1|\}$,
+$j \in \{1,\ldots,|S_2|\}$, the \emph{longest common extension} is the largest
+$k$ with
+\[
+  S_1[i \dots i{+}k{-}1] \;=\; S_2[j \dots j{+}k{-}1].
+\]
+
+\aside{In our setting $S_1 = P$ and $S_2 = T$: the glide at row $r$, column
+$c$, along diagonal $i$, is exactly $\mathrm{LCE}(P, T, r{+}1, c{+}1)$ --- how
+far can we extend before hitting a mismatch?}
+
+\textbf{Step 1 --- generalized suffix tree.}  Concatenate $S_1$ and $S_2$ with
+distinct end markers:
+\[
+  S \;=\; S_1\,\$\,S_2\,\#
+\]
+and build the suffix tree $\mathrm{ST}(S)$.  In $\mathrm{ST}(S)$ every suffix of
+$S_1$ and every suffix of $S_2$ corresponds to a leaf; the end markers guarantee
+a one-to-one correspondence between suffixes and leaves.
+
+\textbf{Step 2 --- LCE is a depth query.}  The suffix of $S_1$ starting at
+position $i$ is leaf $\ell_i$ (depth along the path labels).  The suffix of
+$S_2$ starting at position $j$ is leaf $\ell_{|S_1|+1+j}$.  The longest common
+extension of these two suffixes is the length of their longest common prefix,
+which is the \emph{string depth of their LCA}:
+\[
+  \mathrm{LCE}(S_1, S_2, i, j) \;=\;
+  \mathrm{string\_depth}\bigl(\mathrm{lca}_{\mathrm{ST}(S)}(\ell_i, \ell_{|S_1|+1+j})\bigr).
+\]
+
+\begin{center}
+\begin{tikzpicture}[
+  nd/.style={circle, draw=gray!55, fill=white,
+             minimum size=14pt, inner sep=0pt, font=\scriptsize\sffamily},
+  lf/.style={rectangle, draw=accent!70, fill=accent!12,
+             minimum size=12pt, inner sep=2pt, font=\scriptsize\sffamily},
+  eg/.style={draw=gray!50, line width=0.5pt},
+  pl/.style={draw=accent, line width=1.2pt}]
+  \node[nd] (r) at (3,0) {};
+  \node[nd] (a) at (1.5,-1.3) {};
+  \node[nd] (b) at (4.5,-1.3) {};
+  \node[lf] (li) at (0.5,-2.6) {$\ell_i$};
+  \node[lf] (l2) at (2.5,-2.6) {$\ell_{j}$};
+  \node[nd] at (4.0,-2.6) {};
+  \node[nd] at (5.0,-2.6) {};
+  \draw[eg] (r) -- (a); \draw[eg] (r) -- (b);
+  \draw[eg] (a) -- (li); \draw[eg] (a) -- (l2);
+  \draw[eg] (b) -- (4.0,-2.6); \draw[eg] (b) -- (5.0,-2.6);
+  \draw[pl] (li) -- (a) -- (r);  \draw[pl] (l2) -- (a);
+  \node[font=\footnotesize\sffamily\bfseries, text=accent, anchor=west]
+       at (a.east) {\,$= \mathrm{lca}$};
+  \node[font=\scriptsize\sffamily, text=gray!55, anchor=south]
+       at (3,0.15) {$\mathrm{ST}(S_1\$S_2\#)$};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Step 3 --- constant time per query.}  Both pieces of machinery are
+available linearly:
+\begin{itemize}[nosep]
+  \item The generalized suffix tree is built in $\Oh{|S_1|+|S_2|}$ using
+        Ukkonen (or McCreight).
+  \item The Harel--Tarjan LCA preprocessing (Chapter 3) takes $\Oh{n}$ and
+        answers every subsequent LCA query in $\Oh{1}$.
+\end{itemize}
+String depth can be attached to every internal node during the traversal, so
+the depth lookup is also $\Oh{1}$.
+
+\paragraph{Bottom line.}  After $\Oh{n+m}$ preprocessing, any LCE query in $P$
+and $T$ is answered in $\Oh{1}$.  This is the reason Chapter 3 came before
+this one.
+
+\medskip
+
+\noindent\textbf{A small example.}  Take $S_1 = \mathtt{banana}$, $S_2 =
+\mathtt{canal}$.  Ask: $\mathrm{LCE}(S_1, S_2, 2, 2) = \,?$
+
+Reading the definition, we compare $S_1[2{..}] = \mathtt{anana}$ against
+$S_2[2{..}] = \mathtt{anal}$.  The longest common prefix is $\mathtt{ana}$,
+so the answer is $3$.
+
+Via the tree, we would look up leaf $\ell_2^{(1)}$ (the suffix
+$\mathtt{anana}$ of $S_1$) and leaf $\ell_2^{(2)}$ (the suffix $\mathtt{anal}$
+of $S_2$) in $\mathrm{ST}(\mathtt{banana}\$\mathtt{canal}\#)$, compute their
+LCA, and read off its string depth:
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=14pt, inner sep=0pt,
+             font=\scriptsize\sffamily},
+  lca/.style={circle, draw=accent, fill=accent!15, minimum size=18pt, inner sep=0pt,
+              font=\scriptsize\sffamily\bfseries},
+  lf/.style={rectangle, draw=gray!55, fill=gray!8, minimum height=12pt,
+             inner sep=2pt, font=\scriptsize\ttfamily},
+  lfa/.style={rectangle, draw=accent!70, fill=accent!15, minimum height=12pt,
+              inner sep=2pt, font=\scriptsize\ttfamily},
+  eg/.style={draw=gray!50, line width=0.5pt},
+  lbl/.style={font=\tiny\sffamily, text=gray!55}]
+  \node[nd] (r) at (4.5, 0) {};
+  \node[lca] (a) at (3.0, -1.2) {$\mathtt{ana}$};
+  \node[lf] (r1) at (0.5, -2.4) {\textsf{bana\$\,$\ldots$}};
+  \node[lfa] (la1) at (2.0, -2.4) {\textsf{anana\$}};
+  \node[lfa] (la2) at (3.5, -2.4) {\textsf{anal\#}};
+  \node[lf] (r2) at (5.0, -2.4) {\textsf{canal\#}};
+  \node[lf] (r3) at (6.5, -2.4) {\textsf{al\#\,$\ldots$}};
+  \draw[eg] (r) -- (a); \draw[eg] (r) -- (r1); \draw[eg] (r) -- (r2); \draw[eg] (r) -- (r3);
+  \draw[eg] (a) -- (la1); \draw[eg] (a) -- (la2);
+  % path highlight
+  \draw[accent, line width=1.1pt] (la1) -- (a); \draw[accent, line width=1.1pt] (la2) -- (a);
+  \node[font=\scriptsize\sffamily, text=accent!65!black, anchor=west]
+       at ([xshift=4pt]a.east) {string depth $= 3$};
+  \node[font=\tiny\sffamily, text=gray!55, anchor=south]
+       at (4.5, 0.15) {$\mathrm{ST}(S_1\$S_2\#)$};
+\end{tikzpicture}
+\end{center}
+
+\noindent The edge labels on the internal LCA node spell out $\mathtt{ana}$,
+of length $3$ --- the answer.  Crucially, once the tree is built and LCA
+preprocessed, this lookup is $\Oh{1}$ regardless of how long the common
+extension actually is.
+\end{intermezzo}
+
+
+% ================================================================
+\subsection{The $k$-differences algorithm}
+\label{sub:k-differences}
+% ================================================================
+
+We can now state the algorithm in full.
+
+\begin{algorithm}[H]
+\caption{Hybrid DP: Landau--Vishkin $k$-differences}
+\label{alg:landau-vishkin}
+\KwIn{pattern $P[1..n]$, text $T[1..m]$, error budget $k$}
+\KwOut{all columns $c$ in $T$ where $P$ matches with $\le k$ errors}
+Build $\mathrm{ST}(P\$T\#)$ and preprocess it for LCA queries\;
+\BlankLine
+\tcp*[f]{$d = 0$: initialize the farthest-reaching $0$-path on each diagonal}\;
+\For{$i = -n$ \KwTo $m$}{
+  $f_{0,i} \gets$ \textsf{LCE-glide} from row 0, column $\max(0, i)$\;
+}
+\BlankLine
+\For{$d = 1$ \KwTo $k$}{
+  \For{$i = -n$ \KwTo $m$}{
+    $r \gets \max\bigl\{\,f_{d-1,i}+1,\; f_{d-1,i-1},\; f_{d-1,i+1}+1\,\bigr\}$\;
+    $\ell \gets \textsf{LCE}(P, T, r+1, r+i+1)$\tcp*[r]{$\Oh{1}$}\;
+    $f_{d,i} \gets r + \ell$\;
+    \If{$f_{d,i} \ge n$}{
+      \textbf{report} a match on column $f_{d,i} + i$ with $\le d$ errors\;
+    }
+  }
+}
+\end{algorithm}
+
+\paragraph{Walk-through of one iteration.}  Fix $d$ and $i$.  We compute
+$f_{d,i}$ by combining three already-known numbers on diagonals $i-1, i,
+i+1$ --- each a single array lookup --- and then extending down-right by one
+LCE call.  That's $\Oh{1}$ work per $(d,i)$ pair.  Total: $(k+1)(n+m+1) \in
+\Oh{k(n+m)}$.
+
+\paragraph{Reading off the matches.}  Every time $f_{d,i}$ reaches or passes
+row $n$ for the first time, we have found a valid occurrence ending at column
+$f_{d,i} + i$ with \emph{at most} $d$ errors.  (``At most'' because the path
+could have reached row $n$ with fewer errors on an earlier iteration; the
+first $d$ at which a given diagonal reaches row $n$ is the minimal error
+count.)
+
+
+% ================================================================
+\subsection{A worked example}
+\label{sub:lv-example}
+% ================================================================
+
+Let us walk the algorithm step-by-step on a small input to see the
+farthest-reaching table fill up.
+
+\begin{example}[Trace of the $f_{d,i}$ table]
+\label{ex:lv-trace}
+Let $P = \mathtt{abcde}$ (so $n = 5$) and $T = \mathtt{axcxe}$ (so $m = 5$).
+We want all occurrences of $P$ in $T$ with at most $k = 2$ Levenshtein errors.
+
+By inspection, $P$ matches $T[1..5]$ with exactly $2$ substitutions
+($\mathtt{b}\to\mathtt{x}$ at position $2$ and $\mathtt{d}\to\mathtt{x}$ at
+position $4$).  Let us see how the algorithm discovers it.
+
+\paragraph{Initialization ($d = 0$).}  Each $f_{0,i}$ is the farthest we can
+glide from row $0$, column $\max(0,i)$, along diagonal $i$ without spending
+any error.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm, y=-0.9cm, font=\footnotesize\sffamily,
+  cell/.style={draw=gray!40, line width=0.3pt, minimum size=0.9cm, inner sep=0pt},
+  glide/.style={draw=accent, line width=1.2pt, -{Latex[length=4pt]}},
+  lbl/.style={font=\scriptsize\sffamily, text=gray!65}]
+  % Column headers (T characters)
+  \foreach \j/\c in {1/a,2/x,3/c,4/x,5/e}{
+    \node[lbl] at (\j+0.5, -0.5) {\texttt{\c}};
+  }
+  % Row headers (P characters)
+  \foreach \i/\c in {1/a,2/b,3/c,4/d,5/e}{
+    \node[lbl] at (0.5, \i+0.5) {\texttt{\c}};
+  }
+  % Grid
+  \foreach \j in {1,...,5}{
+    \foreach \i in {0,...,5}{
+      \draw[cell] (\j,\i) rectangle +(1,1);
+    }
+  }
+  % glide on diagonal 0: from (0,0) -> (1,1), matches 'a', stops at 'b' vs 'x'
+  \draw[glide] (1.1, 0.1) -- (1.9, 0.9);
+  \node[font=\scriptsize\sffamily, text=accent, anchor=west] at (6.3, 0.9) {$f_{0,0} = 1$};
+  % diag 1 starts at (0,2), P[1]='a' vs T[2]='x' mismatch, stays
+  \node[circle, fill=orange!70!black, inner sep=1.2pt] at (2.1, 0.1) {};
+  \node[font=\scriptsize\sffamily, text=orange!70!black, anchor=west] at (6.3, 0.1) {$f_{0,1} = 0$};
+  % diag -1: starts (1,1), P[2]='b' vs T[1]='a' mismatch
+  \node[circle, fill=orange!70!black, inner sep=1.2pt] at (1.1, 1.1) {};
+  \node[font=\scriptsize\sffamily, text=orange!70!black, anchor=west] at (6.3, 1.8) {$f_{0,-1} = 1$};
+  % diag 2: (0,3), P[1]='a' vs T[3]='c' mismatch
+  \node[circle, fill=orange!70!black, inner sep=1.2pt] at (3.1, 0.1) {};
+\end{tikzpicture}
+\end{center}
+
+The main diagonal ($i = 0$) matches just one character before hitting the
+$\mathtt{b}$ vs $\mathtt{x}$ mismatch; every off-diagonal starts with a
+mismatch, so $f_{0,i} = 0$ for all $i \neq 0, -1$.  (Diagonal $-1$ begins at
+$(1,0)$, but since row $0$ has no column to its left we restart at the first
+valid cell, which for $i<0$ is $(-i, 0)$.)
+
+\paragraph{Iteration $d = 1$.}  For $i = 0$ we combine
+\[
+  r \;=\; \max\bigl\{\,f_{0,0}+1,\; f_{0,-1},\; f_{0,1}+1\,\bigr\}
+  \;=\; \max\{1+1,\; 1,\; 0+1\} \;=\; 2.
+\]
+The winner is $R_1$: a substitution at $(1,1)\to(2,2)$.  From row $2$,
+column $2$ we glide along diagonal $0$: $P[3]=\mathtt{c}=T[3]=\mathtt{c}$ is a
+match, but $P[4]=\mathtt{d} \neq \mathtt{x}=T[4]$ stops the glide.  The LCE is
+$\ell = 1$, so $f_{1,0} = 2 + 1 = 3$.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm, y=-0.9cm, font=\footnotesize\sffamily,
+  cell/.style={draw=gray!40, line width=0.3pt, minimum size=0.9cm, inner sep=0pt},
+  prev/.style={draw=gray!65, line width=0.8pt, densely dashed},
+  sub/.style={draw=orange!70!black, line width=1.2pt, -{Latex[length=4pt]}},
+  glide/.style={draw=accent, line width=1.3pt, -{Latex[length=4pt]}},
+  lbl/.style={font=\scriptsize\sffamily, text=gray!65}]
+  \foreach \j/\c in {1/a,2/x,3/c,4/x,5/e}{
+    \node[lbl] at (\j+0.5, -0.5) {\texttt{\c}};
+  }
+  \foreach \i/\c in {1/a,2/b,3/c,4/d,5/e}{
+    \node[lbl] at (0.5, \i+0.5) {\texttt{\c}};
+  }
+  \foreach \j in {1,...,5}{
+    \foreach \i in {0,...,5}{
+      \draw[cell] (\j,\i) rectangle +(1,1);
+    }
+  }
+  % previous 0-path on diagonal 0
+  \draw[prev] (1.1, 0.1) -- (1.9, 0.9);
+  % substitution step at (1,1)->(2,2)
+  \draw[sub] (1.9, 0.9) -- (2.1, 1.1);
+  \node[font=\scriptsize\sffamily, text=orange!65!black, anchor=west]
+       at (2.15, 1.4) {$R_1$: sub};
+  % glide from (2,2) to (3,3)
+  \draw[glide] (2.1, 1.1) -- (2.9, 1.9);
+  \node[font=\scriptsize\sffamily, text=accent, anchor=west]
+       at (2.95, 1.9) {glide};
+  \node[font=\scriptsize\sffamily\bfseries, text=accent, anchor=west]
+       at (6.3, 1.9) {$f_{1,0} = 3$};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Iteration $d = 2$.}  Again fix diagonal $i = 0$:
+\[
+  r \;=\; \max\bigl\{\,f_{1,0}+1,\; f_{1,-1},\; f_{1,1}+1\,\bigr\}
+  \;=\; \max\{3+1,\; \ldots\,\} \;\ge\; 4.
+\]
+Taking $R_1$ again --- substitute $(3,3)\to(4,4)$ --- we land at row $4$,
+column $4$.  Glide along diagonal $0$: $P[5]=\mathtt{e}=T[5]=\mathtt{e}$, a
+match.  The glide reaches row $5 = n$.  \textbf{Match reported} at column
+$f_{2,0} + 0 = 5$ with $2$ errors.
+
+\begin{center}
+\begin{tikzpicture}[x=0.9cm, y=-0.9cm, font=\footnotesize\sffamily,
+  cell/.style={draw=gray!40, line width=0.3pt, minimum size=0.9cm, inner sep=0pt},
+  prev/.style={draw=gray!65, line width=0.8pt, densely dashed},
+  sub/.style={draw=orange!70!black, line width=1.2pt, -{Latex[length=4pt]}},
+  glide/.style={draw=accent, line width=1.3pt, -{Latex[length=4pt]}},
+  finish/.style={rectangle, draw=accent, fill=accent!20, minimum size=0.9cm,
+                 inner sep=0pt, line width=1.2pt},
+  lbl/.style={font=\scriptsize\sffamily, text=gray!65}]
+  \foreach \j/\c in {1/a,2/x,3/c,4/x,5/e}{
+    \node[lbl] at (\j+0.5, -0.5) {\texttt{\c}};
+  }
+  \foreach \i/\c in {1/a,2/b,3/c,4/d,5/e}{
+    \node[lbl] at (0.5, \i+0.5) {\texttt{\c}};
+  }
+  \foreach \j in {1,...,5}{
+    \foreach \i in {0,...,5}{
+      \draw[cell] (\j,\i) rectangle +(1,1);
+    }
+  }
+  % f_{1,0} path replayed (dashed)
+  \draw[prev] (1.1, 0.1) -- (2.9, 1.9);
+  % R1 substitution (3,3)->(4,4)
+  \draw[sub] (2.9, 1.9) -- (3.1, 2.1);
+  \node[font=\scriptsize\sffamily, text=orange!65!black, anchor=west]
+       at (3.15, 2.4) {$R_1$: sub};
+  % final glide (4,4)->(5,5)
+  \draw[glide] (3.1, 2.1) -- (3.9, 2.9);
+  % highlight cell (5,5)
+  \node[finish] at (4.5, 2.5) {};
+  \node[font=\scriptsize\sffamily\bfseries, text=accent!60!black, anchor=west]
+       at (4.95, 2.5) {row $n$};
+  \node[font=\scriptsize\sffamily\bfseries, text=accent, anchor=west]
+       at (6.3, 2.9) {$f_{2,0} = 5$ \; match!};
+\end{tikzpicture}
+\end{center}
+
+\noindent The total work along diagonal $0$ was three update steps (one at
+each of $d = 0, 1, 2$), each consisting of one $\max$ and one LCE glide.  The
+rest of the table is computed in parallel on all other diagonals.  The
+alignment the algorithm found is
+\[
+  \begin{array}{c|ccccc}
+  P: & \mathtt{a} & \mathtt{b} & \mathtt{c} & \mathtt{d} & \mathtt{e} \\
+  \hline
+  T: & \mathtt{a} & \mathtt{x} & \mathtt{c} & \mathtt{x} & \mathtt{e} \\
+  \end{array}
+\]
+with two substitutions.  It costs $2$ errors, as promised.
+\end{example}
+
+
+% ================================================================
+\subsection{Correctness}
+\label{sub:lv-correctness}
+% ================================================================
+
+The algorithm rests on two observations.  Both are local and easy to see; we
+state them as lemmas for clarity.
+
+\begin{lemma}[Three predecessors suffice]
+\label{lem:lv-three-predecessors}
+For $d \ge 1$, the farthest-reaching $d$-path on diagonal $i$ is obtained by
+taking one of $f_{d-1,i}, f_{d-1,i-1}, f_{d-1,i+1}$, applying the single-error
+move that lands on diagonal $i$, and then gliding along the diagonal.
+\end{lemma}
+
+\begin{proof}[Sketch]
+A $d$-path on diagonal $i$ ends with a (possibly empty) glide along $i$,
+preceded by the $d$-th error.  The $d$-th error is exactly one of the three
+moves that either stays on or enters diagonal $i$: a same-diagonal
+substitution from $i$, an insertion from $i-1$, or a deletion from $i+1$.
+Before the $d$-th error, the path is a $(d-1)$-path ending on diagonal
+$i, i-1,$ or $i+1$ respectively; replacing that prefix with the
+farthest-reaching $(d-1)$-path on the same diagonal never hurts, because a
+farther landing cell only extends the subsequent glide.
+\end{proof}
+
+\begin{lemma}[Reaching row $n$ means a valid occurrence]
+\label{lem:lv-reach-row-n}
+If $f_{d,i} \ge n$ for some $d \le k$, then $P$ occurs in $T$ with at most
+$d \le k$ Levenshtein errors, ending at column $f_{d,i} + i$.
+\end{lemma}
+
+\begin{proof}
+A $d$-path on diagonal $i$ reaching row $n$ by definition aligns all of $P$
+against a substring of $T$ using exactly $d$ error-moves plus some number of
+free matches.  That is an alignment of cost $d$.
+\end{proof}
+
+\Cref{lem:lv-three-predecessors} tells us the update rule computes
+$f_{d,i}$ correctly from $f_{d-1,\cdot}$; \Cref{lem:lv-reach-row-n}
+tells us the reporting rule is sound.  Together they prove
+\Cref{thm:landau-vishkin}.
+
+
+% ================================================================
+\subsection{Complexity and what it buys us}
+\label{sub:lv-complexity}
+% ================================================================
+
+\begin{center}
+\begin{tabular}{p{0.45\linewidth} p{0.45\linewidth}}
+  \toprule
+  \textbf{Step} & \textbf{Cost} \\
+  \midrule
+  Generalized suffix tree of $P\$T\#$ & $\Oh{n+m}$ \\
+  Harel--Tarjan LCA preprocessing        & $\Oh{n+m}$ \\
+  Initialize $f_{0,i}$ for all $i$       & $\Oh{n+m}$ \\
+  Main double loop: $(k+1)(n+m+1)$ updates & $\Oh{k(n+m)}$ \\
+  \midrule
+  \textbf{Total}                         & $\Oh{k(n+m)}$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+
+\noindent When $k = \Oh{1}$, the total is $\Oh{n+m}$ --- linear.  Compare
+against the $\Oh{nm}$ of the vanilla DP: for $n = 100$, $m = 10^9$, $k = 3$,
+we go from $10^{11}$ to $3 \cdot 10^9$ steps, a 30$\times$ speedup.  On
+longer texts the gap widens further.
+
+\aside{The algorithm is also very cache-friendly: the main loop touches only
+three entries of the $f$-table per update, so its working set is small.}
+
+\begin{remark}[Dependence on $k$]
+\label{rem:lv-dependence-on-k}
+The $\Oh{k(n+m)}$ bound is tight: the algorithm genuinely examines
+$\Omega(k(n+m))$ cells in the worst case (a long run of mismatches on every
+diagonal).  However, there are output-sensitive refinements that run in
+$\Oh{(n+m) + k\cdot \#\text{errors-seen}}$; we will not pursue them here.
+\end{remark}
+
+\begin{exercise}
+\label{ex:lv-trace-exercise}
+Let $P = \texttt{abcd}$ and $T = \texttt{aXbcYd}$ with $k = 2$.
+\begin{enumerate}[label=(\alph*)]
+  \item Draw the DP table and identify all diagonals on which row $n$ can be
+        reached with $\le 2$ errors.
+  \item Trace the farthest-reaching $d$-paths for $d = 0, 1, 2$ on the main
+        diagonal.
+  \item Verify that the algorithm reports the correct end columns.
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:lv-lce}
+Let $S_1 = \texttt{banana}$ and $S_2 = \texttt{ananas}$.
+\begin{enumerate}[label=(\alph*)]
+  \item Build $\mathrm{ST}(S_1\$S_2\#)$ (conceptually; a rough sketch is
+        enough).
+  \item Compute $\mathrm{LCE}(S_1, S_2, 2, 1)$ by the tree method and check it
+        against the definition.
+  \item Explain why the distinct end markers $\$$ and $\#$ are needed.
+\end{enumerate}
+\end{exercise}

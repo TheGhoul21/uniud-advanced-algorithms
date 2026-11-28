@@ -1,0 +1,302 @@
+% ================================================================
+%  Chapter section: Ordering Automata and Compression
+%  Lecture 24: Wheeler automata, co-lexicographic order, compression
+% ================================================================
+
+\section{Ordering Automata for Compression}
+\label{sec:wheeler-automata}
+
+The last topic returns to strings, but with a different emphasis.  Earlier we
+used automata-like structures to search in text.  Here we ask when an
+automaton can be \emph{ordered} so that the labels of its incoming edges
+cluster in long runs.  This is the structural idea behind the
+Burrows--Wheeler transform and modern compressed indexes.
+
+
+% ================================================================
+\subsection{Co-lexicographic order}
+\label{sub:colex-order}
+% ================================================================
+
+Lexicographic order compares strings from left to right.  The
+\emph{co-lexicographic} order compares them from right to left: equivalently,
+\[
+  \alpha <_{\mathrm{colex}} \beta
+  \quad\Longleftrightarrow\quad
+  \alpha^R <_{\mathrm{lex}} \beta^R,
+\]
+where $\alpha^R$ is the reversal of $\alpha$.
+
+For example, over $a<b$,
+\[
+  abb <_{\mathrm{colex}} aba
+\]
+because the reversed strings are $bba$ and $aba$, and $aba$ comes first in
+ordinary lexicographic order.  The last characters dominate the comparison.
+
+\aside{The Burrows--Wheeler transform sorts cyclic rotations, which is another
+way of making preceding contexts adjacent.  Wheeler automata generalize this
+idea from a single text to labeled graphs and automata.}
+
+
+% ================================================================
+\subsection{Input consistency}
+\label{sub:input-consistency}
+% ================================================================
+
+\Needspace{6\baselineskip}
+\begin{definition}[Input-consistent NFA]
+\label{def:input-consistent}
+An NFA is \emph{input-consistent} if every state $q$ has a well-defined
+incoming label: all edges entering $q$ carry the same symbol.  The initial
+state has no incoming edges.
+\end{definition}
+
+This condition is a prerequisite for ordering states by the labels that lead
+into them.  If a state had both an incoming $a$-edge and an incoming $b$-edge,
+with $a<b$, the Wheeler ordering rules below would force the same state to
+appear both before and after itself.
+
+\begin{lemma}[Input-consistent expansion]
+\label{lem:input-consistent-expansion}
+For every NFA $A=(Q,s,\delta,F)$ over alphabet $\Sigma$, there is an
+input-consistent NFA $A'$ recognizing the same language with
+$|Q'|\le |\Sigma||Q|+1$.  If $A$ is deterministic, $A'$ can be chosen
+deterministic.
+\end{lemma}
+
+The construction splits each state $q$ into copies indexed by the label of
+the incoming edge.  All transitions that used to enter $q$ with label $a$ now
+enter the copy $(q,a)$.  This does not change the accepted strings; it only
+separates incompatible incoming contexts.
+
+
+% ================================================================
+\subsection{Wheeler automata}
+\label{sub:wheeler-automata-def}
+% ================================================================
+
+\begin{definition}[Wheeler NFA]
+\label{def:wheeler-nfa}
+A \emph{Wheeler NFA} is an NFA $A=(Q,s,\delta,F)$ equipped with a linear order
+$\preceq$ on $Q$ such that $s$ is the minimum state, $s$ has no incoming
+edges, and for any two transitions
+\[
+  u_1 \xrightarrow{a_1} v_1,
+  \qquad
+  u_2 \xrightarrow{a_2} v_2,
+\]
+the following hold:
+\[
+  a_1 < a_2 \Rightarrow v_1 \prec v_2,
+\]
+and
+\[
+  a_1=a_2 \text{ and } u_1 \prec u_2
+  \Rightarrow
+  v_1 \preceq v_2.
+\]
+A Wheeler DFA is a Wheeler NFA whose transition relation is deterministic.
+\end{definition}
+
+The first rule groups states by incoming label: all states reached by smaller
+symbols appear earlier.  The second rule says that, within one label block,
+the order of destinations follows the order of sources.  This is the graph
+analogue of stable sorting.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=18pt, inner sep=0pt},
+  hi/.style={circle, draw=accent, fill=accent!12, minimum size=18pt, inner sep=0pt}]
+  \node[hi] (s) at (0,0) {$s$};
+  \node[nd] (q1) at (1.6,0.8) {$q_1$};
+  \node[nd] (q2) at (1.6,-0.8) {$q_2$};
+  \node[nd] (r1) at (3.4,0.8) {$r_1$};
+  \node[nd] (r2) at (3.4,-0.8) {$r_2$};
+  \draw[-{Latex[length=4pt]}, accent] (s) -- node[above] {$a$} (q1);
+  \draw[-{Latex[length=4pt]}, accent] (s) -- node[below] {$b$} (q2);
+  \draw[-{Latex[length=4pt]}, gray!65] (q1) -- node[above] {$c$} (r1);
+  \draw[-{Latex[length=4pt]}, gray!65] (q2) -- node[below] {$c$} (r2);
+  \node[font=\scriptsize\sffamily, text=gray!55] at (1.6,-1.45)
+       {$q_1 \prec q_2$ because $a<b$};
+  \node[font=\scriptsize\sffamily, text=gray!55] at (3.4,1.45)
+       {$r_1 \preceq r_2$ by stability on label $c$};
+\end{tikzpicture}
+\end{center}
+
+\begin{definition}[Wheeler language]
+\label{def:wheeler-language}
+A regular language is a \emph{Wheeler language} if it is recognized by some
+Wheeler NFA.
+\end{definition}
+
+Not every regular language is Wheeler under an arbitrary automaton
+presentation.  The question is whether the automaton, or an equivalent one,
+admits an order compatible with the transition labels.
+
+\begin{example}[A tiny Wheeler NFA]
+\label{ex:tiny-wheeler-nfa}
+Consider the ordered NFA below, with order
+\[
+  q_0 \prec q_1 \prec q_2 \prec q_3.
+\]
+State $q_0$ is initial, and $q_2,q_3$ are final.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  st/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt},
+  start/.style={circle, draw=accent, fill=accent!12, minimum size=20pt, inner sep=0pt},
+  fin/.style={circle, double, draw=gray!60, fill=white, minimum size=20pt, inner sep=0pt}]
+  \node[start] (q0) at (0,0) {$q_0$};
+  \node[st] (q1) at (1.7,0) {$q_1$};
+  \node[fin] (q2) at (3.4,0) {$q_2$};
+  \node[fin] (q3) at (5.1,0) {$q_3$};
+
+  \draw[-{Latex[length=4pt]}, accent] (q0) -- node[above] {$a$} (q1);
+  \draw[-{Latex[length=4pt]}, gray!65] (q1) -- node[above] {$b$} (q2);
+  \draw[-{Latex[length=4pt]}, gray!65, bend left=28]
+        (q1) to node[above] {$b$} (q3);
+  \draw[-{Latex[length=4pt]}, gray!65] (q2) -- node[above] {$b$} (q3);
+
+  \foreach \x/\lab in {0/q_0,1.7/q_1,3.4/q_2,5.1/q_3} {
+    \draw[gray!35] (\x,-0.65) -- (\x,-0.8);
+  }
+  \draw[-{Latex[length=4pt]}, gray!45] (-0.2,-0.8) -- (5.35,-0.8);
+  \node[font=\scriptsize\sffamily, text=gray!55] at (2.55,-1.05)
+       {Wheeler order of states};
+\end{tikzpicture}
+\end{center}
+
+The automaton is input-consistent: $q_1$ has incoming label $a$, while
+$q_2$ and $q_3$ have incoming label $b$.  The first Wheeler rule puts the
+$a$-state before the $b$-states.  The second rule is stable on the two
+$b$-transitions whose sources are ordered: since $q_1\prec q_2$, the
+destinations satisfy $q_2\preceq q_3$.
+
+This NFA recognizes $\{ab,abb\}$.  The nondeterministic transition
+$q_1\xrightarrow{b}q_3$ is allowed because the Wheeler rule does not compare
+two transitions with the same source.
+\end{example}
+
+
+% ================================================================
+\subsection{Intervals of prefixes}
+\label{sub:wheeler-intervals}
+% ================================================================
+
+The reason Wheeler automata are useful is that reachable sets become
+intervals.
+
+\begin{definition}[Convex set in a linear order]
+\label{def:convex-order-set}
+Let $(L,\preceq)$ be a linear order.  A set $I\subseteq L$ is
+\emph{convex} if for all $x,z\in I$ and all $y\in L$,
+\[
+  x \preceq y \preceq z \Rightarrow y\in I.
+\]
+\end{definition}
+
+In a linearly ordered set, convex sets are intervals.  They may be singletons,
+long blocks, or the empty set, but they cannot have holes.
+
+For a string $\alpha$, let
+\[
+  I_\alpha = \{q\in Q : q \text{ is reachable from } s
+  \text{ by a path labeled } \alpha\}.
+\]
+
+\begin{lemma}[Interval property]
+\label{lem:wheeler-interval-property}
+If $A$ is a Wheeler NFA, then $I_\alpha$ is convex in the Wheeler order for
+every prefix $\alpha$ of a string accepted by $A$.
+\end{lemma}
+
+Intuitively, all paths with the same label end in a contiguous block of
+states.  Extending the prefix by a symbol $c$ maps one interval to another
+interval, and the Wheeler rules keep the destination block ordered.
+
+\begin{example}[Intervals in the tiny NFA]
+\label{ex:tiny-wheeler-intervals}
+For the NFA in \Cref{ex:tiny-wheeler-nfa}, the reachable sets are
+\[
+\begin{array}{c|c}
+  \text{prefix} & \text{reachable states} \\
+\hline
+  \varepsilon & \{q_0\} \\
+  a           & \{q_1\} \\
+  ab          & \{q_2,q_3\} \\
+  abb         & \{q_3\}
+\end{array}
+\]
+The important row is $ab$: the NFA has two possible current states, but they
+are adjacent in the Wheeler order.  So the set is stored as one interval
+$[q_2,q_3]$, not as an arbitrary subset.
+\end{example}
+
+\aside{This is the automata version of the FM-index invariant: all suffix-array
+rows matching a pattern prefix occupy one contiguous interval.}
+
+
+% ================================================================
+\subsection{Determinization by intervals}
+\label{sub:wheeler-determinization}
+% ================================================================
+
+The usual subset construction for an NFA may create exponentially many
+states.  Wheeler structure restricts the reachable subsets: the important
+sets are intervals $I_\alpha$.
+
+\begin{definition}[Wheeler determinization]
+\label{def:wheeler-determinization}
+Let $A$ be a Wheeler NFA.  Its Wheeler determinization has as states the
+nonempty intervals $I_\alpha$ reachable by prefixes $\alpha$.  The transition
+on symbol $c$ is
+\[
+  I_\alpha \xrightarrow{c} I_{\alpha c},
+\]
+whenever $\alpha c$ is a prefix of the language.  An interval state is final
+when it contains a final state reachable by the corresponding prefix.
+\end{definition}
+
+The point is not merely that the result is deterministic.  The determinized
+states inherit a natural co-lexicographic order from the prefixes that reach
+them, and the transitions preserve the Wheeler rules.
+
+\begin{remark}[Why this helps compression]
+\label{rem:wheeler-compression}
+If states are in Wheeler order, incoming labels form contiguous runs.  Runs
+are exactly what run-length encoding and BWT-style indexes exploit.  The
+automaton can therefore be represented by compressed label sequences plus
+rank/select-like navigation, rather than by a large explicit transition
+table.
+\end{remark}
+
+
+% ================================================================
+\subsection{Minimal DFAs and embeddings}
+\label{sub:wheeler-embeddings}
+% ================================================================
+
+For a DFA $D$, each state $q$ corresponds to the set of prefixes that lead to
+it:
+\[
+  I_q = \{\alpha \in \mathrm{Pref}(L(D)) : \delta(s,\alpha)=q\}.
+\]
+If $D$ is Wheeler, these prefix sets behave like intervals in co-lexicographic
+order.  The hard question is the converse: given a regular language, can the
+states of a DFA be ordered so that these prefix sets do not cross?
+
+One way to study this is to assign states rational positions in $[0,1]$ that
+respect co-lexicographic order of the prefixes reaching them.  Such
+\emph{rational embeddings} turn the ordering question into an interval
+separation question: states whose prefix sets must appear in different
+co-lexicographic regions receive different rational coordinates.
+
+\begin{quote}\itshape
+Wheeler structure is the regular-language analogue of having a sorted suffix
+array interval for every search prefix.
+\end{quote}
+
+That is the conceptual bridge to compressed indexing.  We are not just
+minimizing an automaton; we are asking for an automaton whose state order is
+compatible with the order that compression wants.

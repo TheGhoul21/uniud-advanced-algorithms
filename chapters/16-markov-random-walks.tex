@@ -1,0 +1,402 @@
+% ================================================================
+%  Chapter section: Markov Chains and Random Walks on Graphs
+%  Lectures 18--20: Markov chains, stationary distributions, cover time
+% ================================================================
+
+\section{Markov Chains and Random Walks on Graphs}
+\label{sec:markov-random-walks}
+
+The analysis of RandomWalk-2SAT reduced the algorithm to a walk on the line
+$\{0,\ldots,n\}$.  That line walk is an example of a much more general object:
+a \emph{Markov chain}.  The defining feature is memorylessness.  The next
+state depends on the present state, not on the entire path that led there.
+
+
+% ================================================================
+\subsection{Markov chains}
+\label{sub:markov-chains}
+% ================================================================
+
+\begin{definition}[Finite Markov chain]
+\label{def:markov-chain}
+A \emph{finite Markov chain} is a discrete-time stochastic process
+$(X_0,X_1,X_2,\ldots)$ over a finite state space $S$, specified by transition
+probabilities
+\[
+  P_{uv} = \Pr[X_{t+1}=v \mid X_t=u],
+  \qquad u,v \in S.
+\]
+The matrix $P=(P_{uv})_{u,v\in S}$ is row-stochastic:
+$P_{uv}\ge 0$ and $\sum_{v\in S} P_{uv}=1$ for every state $u$.
+\end{definition}
+
+The Markov property says that, once we know the current state, the past no
+longer matters:
+\[
+  \Pr[X_{t+1}=v \mid X_t=u, X_{t-1}=u_{t-1},\ldots,X_0=u_0]
+  =
+  \Pr[X_{t+1}=v \mid X_t=u].
+\]
+
+If $\mu_t$ is the row vector describing the distribution of $X_t$, then
+\[
+  \mu_{t+1} = \mu_t P,
+  \qquad
+  \mu_t = \mu_0 P^t.
+\]
+So powers of the transition matrix encode the evolution of the chain.
+
+\begin{example}[The line walk from 2-SAT]
+\label{ex:line-chain}
+For the reflected walk on $\{0,\ldots,n\}$, the transition probabilities are
+$P_{0,1}=1$, $P_{n,n}=1$, and
+\[
+  P_{i,i-1}=P_{i,i+1}=\frac12
+  \qquad (1\le i\le n-1).
+\]
+This is exactly the chain used in \Cref{sub:line-hitting-time}.
+\end{example}
+
+
+\begin{exercise}[Knowing the state versus knowing a set]
+\label{ex:markov-state-vs-set}
+Let $A,B\subseteq S$.  If $X_1=x$ is known, can the additional
+information $X_0\in A$ change the probability that $X_2\in B$?
+What if we know only that $X_1\in A$ and then learn $X_0=x$?
+Assume that the conditioning events have positive probability.
+\end{exercise}
+
+When $X_1=x$, the answer is $\sum_{y\in B}P_{xy}$, regardless of the
+earlier information.  Knowing only that $X_1\in A$ leaves a mixture of
+possible current states.  Information about $X_0$ can change the weights
+in that mixture.
+
+\begin{example}[A two-state counterexample]
+\label{ex:markov-two-absorbing}
+Take two absorbing states $a,b$, each with initial probability $1/2$.
+Let $A=\{a,b\}$ and $B=\{a\}$.  Knowing $X_1\in A$ leaves the
+probability of $X_2\in B$ at $1/2$.  Learning that $X_0=a$ raises it to
+$1$: the chain remains at whichever state it started in.
+\end{example}
+
+% ================================================================
+\subsection{Communication, recurrence, and periodicity}
+\label{sub:markov-classification}
+% ================================================================
+
+Several structural properties tell us what a chain can do in the long run.
+
+\begin{definition}[Reachability and irreducibility]
+\label{def:irreducible}
+State $v$ is \emph{reachable} from state $u$ if $(P^t)_{uv}>0$ for some
+$t\ge 0$.  Two states \emph{communicate} if each is reachable from the other.
+A Markov chain is \emph{irreducible} if every pair of states communicates.
+\end{definition}
+
+In graph language, irreducible means that the directed graph of positive
+transition probabilities is strongly connected.  Once the chain starts, every
+state can eventually reach every other state.
+
+\begin{definition}[Absorbing, recurrent, transient]
+\label{def:recurrent-transient}
+A state $u$ is \emph{absorbing} if $P_{uu}=1$.  A state is \emph{recurrent}
+if, starting from it, the chain returns to it with probability $1$; otherwise
+it is \emph{transient}.
+\end{definition}
+
+Absorbing states are the simplest recurrent states: once entered, they cannot
+be left.  Transient states are states the chain may visit only finitely many
+times before escaping to another communicating class.
+
+\begin{definition}[Period]
+\label{def:period}
+The \emph{period} of state $u$ is
+\[
+  \gcd\{t\ge 1 : (P^t)_{uu}>0\}.
+\]
+State $u$ is \emph{aperiodic} if its period is $1$.
+\end{definition}
+
+Periodicity is a parity-type obstruction.  A random walk on a bipartite graph
+has period $2$: if we start on the left side, then after an even number of
+steps we are on the left, and after an odd number of steps we are on the
+right.  Such a chain may have a stationary distribution, but the distribution
+at time $t$ does not converge to it unless we remove the periodic oscillation.
+
+\begin{definition}[Ergodic chain]
+\label{def:ergodic}
+A finite Markov chain is \emph{ergodic} if it is irreducible and aperiodic.
+\end{definition}
+
+
+% ================================================================
+\subsection{Stationary distributions}
+\label{sub:stationary-distribution}
+% ================================================================
+
+\begin{definition}[Stationary distribution]
+\label{def:stationary}
+A probability vector $\pi$ over $S$ is a \emph{stationary distribution} for
+$P$ if
+\[
+  \pi P = \pi.
+\]
+\end{definition}
+
+If the chain is currently distributed according to $\pi$, then one more
+transition leaves the distribution unchanged.  Stationarity is an equilibrium
+condition; it does not say that individual trajectories stop moving.
+
+\begin{theorem}[Convergence theorem, finite case]
+\label{thm:markov-convergence}
+Every finite irreducible Markov chain has a unique stationary distribution
+$\pi$.  If the chain is also aperiodic, then for every initial distribution
+$\mu_0$,
+\[
+  \mu_0 P^t \longrightarrow \pi
+  \qquad \text{as } t\to\infty.
+\]
+\end{theorem}
+
+\aside{The aperiodicity assumption is exactly the condition needed to prevent
+the distribution from cycling forever between several phases.}
+
+
+% ================================================================
+\subsection{Simple random walks on undirected graphs}
+\label{sub:simple-rw-graphs}
+% ================================================================
+
+Let $G=(V,E)$ be a connected undirected graph with $m=|E|$.  The
+\emph{simple random walk} on $G$ is the Markov chain with state space $V$ and
+transition matrix
+\[
+  P_{uv} =
+  \begin{cases}
+    \frac{1}{d(u)} & \text{if } (u,v)\in E,\\
+    0              & \text{otherwise,}
+  \end{cases}
+\]
+where $d(u)$ is the degree of $u$.
+
+At every step the walker chooses one neighbor uniformly at random.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=18pt, inner sep=0pt},
+  hi/.style={circle, draw=accent, fill=accent!12, minimum size=18pt, inner sep=0pt}]
+  \node[hi] (u) at (0,0) {$u$};
+  \node[nd] (a) at (-1.4,1) {$a$};
+  \node[nd] (b) at (1.4,1) {$b$};
+  \node[nd] (c) at (-1.2,-1) {$c$};
+  \node[nd] (d) at (1.2,-1) {$d$};
+  \foreach \x in {a,b,c,d} {
+    \draw[gray!60] (u) -- (\x);
+    \draw[-{Latex[length=4pt]}, accent, bend left=15] (u) to (\x);
+  }
+  \node[font=\scriptsize\sffamily, text=accent, below=14pt of u]
+       {$P_{u\ast}=1/d(u)=1/4$ on each neighbor};
+\end{tikzpicture}
+\end{center}
+
+\begin{example}[A transition matrix from a graph]
+\label{ex:rw-transition-matrix}
+Take the graph with edges
+\[
+  \{a,b\},\{a,c\},\{b,c\},\{c,d\}.
+\]
+The degrees are $d(a)=2$, $d(b)=2$, $d(c)=3$, and $d(d)=1$.  The random walk
+therefore has transition matrix
+\[
+\begin{array}{c|cccc}
+       & a & b & c & d \\
+\hline
+  a    & 0 & \frac12 & \frac12 & 0 \\
+  b    & \frac12 & 0 & \frac12 & 0 \\
+  c    & \frac13 & \frac13 & 0 & \frac13 \\
+  d    & 0 & 0 & 1 & 0
+\end{array}
+\]
+when rows and columns are ordered as $(a,b,c,d)$.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt},
+  leaf/.style={circle, draw=orange!70!black, fill=orange!12, minimum size=20pt, inner sep=0pt}]
+  \node[nd] (a) at (0,1) {$a$};
+  \node[nd] (b) at (2,1) {$b$};
+  \node[nd] (c) at (1,0) {$c$};
+  \node[leaf] (d) at (1,-1.4) {$d$};
+  \draw[gray!60] (a) -- (b) -- (c) -- (a);
+  \draw[gray!60] (c) -- (d);
+  \node[font=\scriptsize\sffamily, text=gray!55] at (3.0,0.35)
+       {$c$ splits probability among three neighbors};
+  \node[font=\scriptsize\sffamily, text=orange!70!black] at (2.55,-1.4)
+       {$d$ must return to $c$};
+\end{tikzpicture}
+\end{center}
+
+By \Cref{lem:rw-stationary}, the stationary distribution is proportional to
+degree:
+\[
+  \pi =
+  \left(\frac{2}{8},\frac{2}{8},\frac{3}{8},\frac{1}{8}\right).
+\]
+So the walk spends three times as much time at $c$ as at the leaf $d$ in the
+long run.
+\end{example}
+
+\begin{lemma}[Stationary distribution of an undirected walk]
+\label{lem:rw-stationary}
+For the simple random walk on a connected undirected graph,
+\[
+  \pi_v = \frac{d(v)}{2m}
+\]
+is the unique stationary distribution.
+\end{lemma}
+
+\noindent\emph{Proof.}
+It is a probability distribution because $\sum_v d(v)=2m$.  For every edge
+$(u,v)$,
+\[
+  \pi_u P_{uv}
+  =
+  \frac{d(u)}{2m}\cdot\frac{1}{d(u)}
+  =
+  \frac{1}{2m}
+  =
+  \frac{d(v)}{2m}\cdot\frac{1}{d(v)}
+  =
+  \pi_v P_{vu}.
+\]
+This detailed-balance identity implies stationarity.  Since $G$ is
+connected, the chain is irreducible, so the stationary distribution is
+unique.
+\hfill$\square$
+
+\begin{corollary}[Return time]
+\label{cor:return-time}
+For the simple random walk on a connected undirected graph, the expected time
+between consecutive visits to vertex $v$ is
+\[
+  \frac{1}{\pi_v} = \frac{2m}{d(v)}.
+\]
+\end{corollary}
+
+High-degree vertices are visited more frequently in stationarity.  This is
+not a bug in the model; it is exactly what a local neighbor choice should do.
+
+
+% ================================================================
+\subsection{Hitting time on the complete graph}
+\label{sub:hitting-complete-graph}
+% ================================================================
+
+The \emph{hitting time} $H_{uv}$ is the number of steps needed to reach
+vertex $v$ for the first time when the walk starts at $u$.  On the complete
+graph $K_n$, reaching one fixed target is especially simple.
+
+As long as the walk has not reached $v$, its current vertex has exactly
+$n-1$ possible neighbors and exactly one of them is $v$.  Consequently, at
+every step,
+\[
+  \Pr[\text{hit }v\text{ at the next step}]
+  =
+  \frac{1}{n-1}.
+\]
+Thus $H_{uv}$ is geometric and
+\[
+  \mathbb{E}[H_{uv}] = n-1 \in \Theta(n).
+\]
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt},
+  here/.style={circle, draw=accent, fill=accent!12, minimum size=20pt, inner sep=0pt},
+  target/.style={circle, draw=orange!75!black, fill=orange!12,
+                 minimum size=20pt, inner sep=0pt}]
+  \node[here]   (u) at (-2.2,0) {$u$};
+  \node[nd]     (a) at (-0.7,1.15) {$a$};
+  \node[nd]     (b) at (1.0,1.0) {$b$};
+  \node[target] (v) at (2.2,0) {$v$};
+  \node[nd]     (c) at (0.9,-1.05) {$c$};
+  \node[nd]     (d) at (-0.8,-1.15) {$d$};
+
+  \foreach \x/\y in {
+    u/a,u/b,u/v,u/c,u/d,
+    a/b,a/v,a/c,a/d,
+    b/v,b/c,b/d,
+    v/c,v/d,
+    c/d} {
+    \draw[gray!30] (\x) -- (\y);
+  }
+  \draw[-{Latex[length=5pt]}, orange!80!black, very thick]
+        (u) -- node[above, text=orange!80!black] {$1/(n-1)$} (v);
+  \node[font=\scriptsize\sffamily, text=gray!60] at (0,-1.75)
+       {one favorable neighbor among the $n-1$ choices};
+\end{tikzpicture}
+\end{center}
+
+\begin{observation}[One target versus all targets]
+\label{obs:hitting-vs-cover-kn}
+Hitting one prescribed vertex costs $\Theta(n)$ expected steps.  Covering
+\emph{all} vertices costs $\Theta(n\log n)$ because the last few unseen
+vertices become progressively harder to discover.
+\end{observation}
+
+
+% ================================================================
+\subsection{Cover time on the complete graph}
+\label{sub:cover-complete-graph}
+% ================================================================
+
+The \emph{cover time} is the time needed for a walk to visit every vertex.
+On the complete graph $K_n$, the calculation is the coupon-collector
+calculation in graph form.
+
+Suppose the walk has already visited $i$ distinct vertices.  The current
+vertex is one of them, and it has $n-1$ neighbors.  Exactly $n-i$ of those
+neighbors are still unvisited, so the probability that the next step discovers
+a new vertex is
+\[
+  p_i = \frac{n-i}{n-1}.
+\]
+The waiting time for the next new vertex is geometric with expectation
+$1/p_i=(n-1)/(n-i)$.  Therefore
+\[
+  \mathbb{E}[\text{cover time of }K_n]
+  =
+  \sum_{i=1}^{n-1} \frac{n-1}{n-i}
+  =
+  (n-1)H_{n-1}
+  \in \Theta(n\log n).
+\]
+
+\aside{This is the same harmonic-number pattern seen in RandQS and RandAuto:
+the expected waiting time grows as the set of missing objects becomes small.}
+
+Markov's inequality turns an expectation into a coarse stopping rule.  If
+$C$ is the cover time and we run for $a$ steps, then
+\[
+  \Pr[C>a] \le \frac{\mathbb{E}[C]}{a}.
+\]
+For example, running for twice the expected cover time gives failure
+probability at most $1/2$.  Repeating independent runs and keeping the best
+coverage amplifies this guarantee.
+
+\begin{center}
+\begin{tabular}{cc}
+\toprule
+stopping threshold $a$ & bound on $\Pr[C>a]$ \\
+\midrule
+$2\,\mathbb{E}[C]$   & $\le 1/2$ \\
+$10\,\mathbb{E}[C]$  & $\le 1/10$ \\
+$100\,\mathbb{E}[C]$ & $\le 1/100$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\aside{Markov's inequality uses only the expectation, so it is deliberately
+coarse: multiplying the running time by $k$ divides this bound by $k$.
+Independent repetition is usually the better way to obtain exponentially
+small failure probability.}

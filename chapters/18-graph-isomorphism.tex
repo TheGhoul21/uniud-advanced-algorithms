@@ -1,0 +1,367 @@
+% ================================================================
+%  Chapter section: Graph Isomorphism
+%  Lectures 22--23: invariants, hypersets, bisimulation, refinement
+% ================================================================
+
+\section{Graph Isomorphism}
+\label{sec:graph-isomorphism}
+
+Two drawings may look completely different while representing the same
+graph.  Vertex names, positions, and edge crossings are presentation choices;
+the adjacency structure is the mathematical object.
+
+\begin{problem}[Graph Isomorphism]
+\label{prob:graph-isomorphism}
+Given two graphs $G=(V_G,E_G)$ and $H=(V_H,E_H)$, decide whether there is a
+bijection $\varphi:V_G\to V_H$ such that
+\[
+  \{u,v\}\in E_G
+  \quad\Longleftrightarrow\quad
+  \{\varphi(u),\varphi(v)\}\in E_H.
+\]
+If such a map exists, we write $G\cong H$.
+\end{problem}
+
+The bijection $\varphi$ is a relabeling that preserves adjacency.  The
+difficulty is that there may be $n!$ possible relabelings, while highly
+symmetric graphs provide very little information about which vertex should
+be matched first.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=18pt, inner sep=0pt}]
+  \node[nd] (a1) at (-3.0,0.9) {};
+  \node[nd] (a2) at (-1.4,0.9) {};
+  \node[nd] (a3) at (-1.4,-0.7) {};
+  \node[nd] (a4) at (-3.0,-0.7) {};
+  \draw[gray!65] (a1)--(a2)--(a3)--(a4)--(a1);
+  \draw[gray!65] (a1)--(a3);
+
+  \node[nd] (b1) at (1.5,0.95) {};
+  \node[nd] (b2) at (3.1,0.45) {};
+  \node[nd] (b3) at (2.35,-1.0) {};
+  \node[nd] (b4) at (0.8,-0.45) {};
+  \draw[gray!65] (b1)--(b2)--(b3)--(b4)--(b1);
+  \draw[gray!65] (b1)--(b3);
+
+  \draw[-{Latex[length=5pt]}, accent, thick] (-0.65,0.05) -- (0.25,0.05);
+  \node[text=accent, font=\scriptsize\sffamily] at (-0.2,0.35)
+       {relabel};
+  \node[font=\scriptsize\sffamily, text=gray!60] at (0,-1.55)
+       {same adjacency structure, different geometric drawing};
+\end{tikzpicture}
+\end{center}
+
+
+% ================================================================
+\subsection{Invariants: quick certificates of difference}
+\label{sub:gi-invariants}
+% ================================================================
+
+\begin{definition}[Graph invariant]
+\label{def:graph-invariant}
+A function $I$ is a \emph{graph invariant} if
+\[
+  G\cong H \quad\Longrightarrow\quad I(G)=I(H).
+\]
+It is a \emph{complete invariant} if the converse also holds.
+\end{definition}
+
+Examples of easy invariants are the number of vertices, the number of edges,
+the sorted degree sequence, the number of connected components, and the
+multiset of cycle lengths.  A disagreement immediately proves that two graphs
+are not isomorphic.  Agreement usually proves very little.
+
+\begin{example}[Degree sequence is not complete]
+\label{ex:degree-sequence-not-complete}
+The cycle $C_6$ and the disjoint union of two triangles both have six
+vertices, six edges, and degree sequence
+\[
+  (2,2,2,2,2,2).
+\]
+They are not isomorphic: one graph is connected and the other is not.
+\end{example}
+
+\aside{An invariant is a filter.  A complete invariant would solve the whole
+problem, but cheap invariants deliberately forget information.}
+
+
+% ================================================================
+\subsection{Encoding a graph as recursive sets}
+\label{sub:gi-hypersets}
+% ================================================================
+
+For a directed graph, one can try to assign a set $x_v$ to each vertex $v$:
+\[
+  x_v = \{x_w : (v,w)\in E\}.
+  \tag{$\star$}
+\]
+The value of a vertex is the set of values of its outgoing neighbors.  On a
+rooted tree or DAG, this definition can be evaluated from the leaves upward.
+
+\begin{example}[A well-founded decoration]
+\label{ex:well-founded-decoration}
+Consider a root $r$ with children $p$ and $q$, where $p$ is a leaf and $q$
+has one leaf child $s$.  Then
+\[
+  x_p=x_s=\varnothing,\qquad
+  x_q=\{\varnothing\},\qquad
+  x_r=\{\varnothing,\{\varnothing\}\}.
+\]
+The recursive set records the branching shape below the root.
+\end{example}
+
+Cycles break ordinary well-founded recursion.  A self-loop asks for a
+solution of
+\[
+  x=\{x\},
+\]
+which is forbidden by the usual Foundation axiom.  Non-well-founded set
+theory replaces Foundation with an Anti-Foundation Axiom and admits such
+\emph{hypersets}.  This gives a coherent meaning to cyclic systems of
+equations such as $(\star)$.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=21pt, inner sep=0pt}]
+  \node[nd] (p) at (-2.3,0) {$p$};
+  \draw[-{Latex[length=4pt]}, gray!65]
+        (p) edge[loop above, looseness=7] node {$\;$} (p);
+
+  \node[nd] (q0) at (1.0,0) {$q_0$};
+  \node[nd] (q1) at (3.0,0) {$q_1$};
+  \draw[-{Latex[length=4pt]}, gray!65, bend left=22] (q0) to (q1);
+  \draw[-{Latex[length=4pt]}, gray!65, bend left=22] (q1) to (q0);
+
+  \node[font=\scriptsize\sffamily, text=gray!60] at (-2.3,-0.8)
+       {$x_p=\{x_p\}$};
+  \node[font=\scriptsize\sffamily, text=gray!60] at (2.0,-0.8)
+       {$x_{q_0}=\{x_{q_1}\},\;x_{q_1}=\{x_{q_0}\}$};
+  \draw[-{Latex[length=5pt]}, orange!75!black, thick]
+        (-0.9,0) -- node[above, text=orange!75!black] {same hyperset} (0.25,0);
+\end{tikzpicture}
+\end{center}
+
+The two directed graphs in the figure are not isomorphic: one has one vertex
+and the other has two.  Nevertheless, their recursive decorations collapse
+to the same hyperset.  To understand why, we need bisimulation.
+
+
+% ================================================================
+\Needspace{15\baselineskip}
+\subsection{Bisimulation: indistinguishable behavior}
+\label{sub:gi-bisimulation}
+% ================================================================
+
+\begin{definition}[Bisimulation]
+\label{def:graph-bisimulation}
+Let $G$ and $H$ be directed graphs.  A relation
+$R\subseteq V_G\times V_H$ is a \emph{bisimulation} if, whenever $u\,R\,v$,
+\begin{enumerate}[label=(\roman*)]
+  \item for every edge $u\to u'$ there is an edge $v\to v'$ with
+        $u'\,R\,v'$;
+  \item for every edge $v\to v'$ there is an edge $u\to u'$ with
+        $u'\,R\,v'$.
+\end{enumerate}
+Vertices related by some bisimulation are \emph{bisimilar}.
+\end{definition}
+
+The two clauses are called \emph{forth} and \emph{back}.  They describe a
+game: whenever one graph takes a transition, the other must answer with a
+transition into another related pair.  The game observes possible behavior,
+not vertex identities.
+
+\begin{proposition}[Isomorphism is stronger]
+\label{prop:isomorphism-implies-bisimulation}
+Every graph isomorphism induces a bisimulation, but bisimilar graphs need not
+be isomorphic.
+\end{proposition}
+
+\noindent\emph{Reason.}
+The graph of an isomorphism,
+$R_\varphi=\{(u,\varphi(u)):u\in V_G\}$, satisfies forth and back because
+edges are preserved.  For the converse, relate $p$ in the self-loop graph to
+both $q_0$ and $q_1$ in the two-cycle.  Every move can be matched forever,
+although there is no bijection between the vertex sets.
+\hfill$\square$
+
+\begin{observation}[Hyperset semantics]
+\label{obs:hyperset-bisimulation}
+Under the anti-foundational interpretation, the recursive decoration
+$(\star)$ identifies exactly the behavior visible up to bisimulation.  It is
+therefore a meaningful structural invariant, but not a complete invariant for
+Graph Isomorphism.
+\end{observation}
+
+There is another source of information loss: sets ignore multiplicity.  A
+vertex with one edge to a leaf and a vertex with two edges to two equivalent
+leaves both receive $\{\varnothing\}$.  Counting successors leads to a
+stronger notion.
+
+
+% ================================================================
+\subsection{Counting and color refinement}
+\label{sub:gi-color-refinement}
+% ================================================================
+
+\begin{definition}[Stable color refinement]
+\label{def:color-refinement}
+Start with an initial color $c_0(v)$ for every vertex.  At round $t+1$, set
+\[
+  c_{t+1}(v)
+  =
+  \operatorname{rank}\left(
+    c_t(v),
+    \left\{\!\!\left\{c_t(u):u\in N(v)\right\}\!\!\right\}
+  \right),
+\]
+where equal pairs receive equal new colors and different pairs receive
+different new colors.  Stop when no color class is split further.
+\end{definition}
+
+The multiset is essential: it remembers how many neighbors of each color are
+present.  This is the algorithmic intuition behind graded, or counting,
+bisimulation.  Ordinary bisimulation asks whether a matching successor
+exists; the graded version also compares how many successors occur in each
+behavioral class.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  old/.style={circle, draw=gray!55, fill=gray!9, minimum size=20pt, inner sep=0pt},
+  a/.style={circle, draw=accent, fill=accent!14, minimum size=20pt, inner sep=0pt},
+  b/.style={circle, draw=orange!75!black, fill=orange!13,
+            minimum size=20pt, inner sep=0pt}]
+  \node[old] (x) at (-2.7,0) {$x$};
+  \node[old] (x1) at (-3.6,1) {};
+  \node[old] (x2) at (-1.8,1) {};
+  \draw[gray!55] (x)--(x1) (x)--(x2);
+
+  \node[old] (y) at (2.2,0) {$y$};
+  \node[old] (y1) at (2.2,1) {};
+  \draw[gray!55] (y)--(y1);
+
+  \node[font=\scriptsize\sffamily, text=gray!60] at (-2.7,-0.75)
+       {two gray neighbors};
+  \node[font=\scriptsize\sffamily, text=gray!60] at (2.2,-0.75)
+       {one gray neighbor};
+  \draw[-{Latex[length=4pt]}, accent, thick] (-1.0,0) -- (0.45,0);
+  \node[font=\scriptsize\sffamily, text=accent] at (-0.25,0.33)
+       {different multisets};
+  \node[a] at (-2.7,-1.35) {$x$};
+  \node[b] at (2.2,-1.35) {$y$};
+  \node[font=\scriptsize\sffamily, text=gray!60] at (-0.25,-1.35)
+       {next round separates them};
+\end{tikzpicture}
+\end{center}
+
+\begin{proposition}[Isomorphism invariance]
+\label{prop:color-refinement-invariant}
+If $\varphi:G\to H$ is an isomorphism and corresponding vertices start with
+the same color, then
+\[
+  c_t(v)=c_t(\varphi(v))
+\]
+at every refinement round $t$.
+\end{proposition}
+
+\noindent\emph{Proof sketch.}
+Proceed by induction on $t$.  An isomorphism maps the neighbors of $v$
+bijectively to the neighbors of $\varphi(v)$, so the two multisets of previous
+colors are equal.
+\hfill$\square$
+
+Color refinement is useful but not complete.  Starting from one common color,
+every vertex of a $d$-regular graph sees the same multiset of $d$ equal colors
+at every round.  In particular, it does not distinguish $C_6$ from two
+disjoint triangles, despite the graphs being non-isomorphic.
+
+\aside{Counting fixes duplicated branches, but not all cyclic symmetries.
+The one-loop and the two-cycle remain counting-bisimilar: each state still
+has exactly one successor of the same behavioral type.}
+
+
+% ================================================================
+\subsection{Anchors: breaking symmetry deliberately}
+\label{sub:gi-anchors}
+% ================================================================
+
+When refinement stalls because many vertices are symmetric, we can
+\emph{individualize} a vertex: assign it a unique color and run refinement
+again.  The distinguished vertex acts as an anchor, and information about
+distance and neighborhood structure propagates outward.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily,
+  base/.style={circle, draw=gray!55, fill=gray!8, minimum size=20pt, inner sep=0pt},
+  anchornd/.style={circle, draw=orange!80!black, fill=orange!18,
+                   minimum size=20pt, inner sep=0pt},
+  near/.style={circle, draw=accent, fill=accent!17, minimum size=20pt, inner sep=0pt},
+  far/.style={circle, draw=teal!65!black, fill=teal!13,
+              minimum size=20pt, inner sep=0pt}]
+  \node[anchornd] (v0) at (0:1.45) {$0$};
+  \node[near]   (v1) at (60:1.45) {$1$};
+  \node[far]    (v2) at (120:1.45) {$2$};
+  \node[base]   (v3) at (180:1.45) {$3$};
+  \node[far]    (v4) at (240:1.45) {$2$};
+  \node[near]   (v5) at (300:1.45) {$1$};
+  \draw[gray!60] (v0)--(v1)--(v2)--(v3)--(v4)--(v5)--(v0);
+  \node[font=\scriptsize\sffamily, text=gray!60] at (0,-2.0)
+       {after stabilization, colors encode distance from the anchor};
+\end{tikzpicture}
+\end{center}
+
+For the anchored cycle, the unique color at distance $0$ first separates its
+two neighbors, then the vertices at distance $2$, and finally the opposite
+vertex.  One local choice has exposed the global layers around the anchor.
+
+\Needspace{16\baselineskip}
+\begin{intermezzo}{Individualization--refinement}
+A practical search alternates two operations:
+\begin{enumerate}
+  \item refine colors until the partition is stable;
+  \item if a color class still contains several candidates, choose one
+        candidate as an anchor and branch on its possible match.
+\end{enumerate}
+Refinement prunes impossible matches; individualization handles the residual
+symmetry.  The algorithmic challenge is to choose anchors canonically and to
+avoid exploring all $n!$ relabelings.
+\end{intermezzo}
+
+Anchoring every vertex with a distinct color would make comparison trivial,
+but it would already assume a correspondence between the two graphs.  Useful
+anchors must be chosen from structural information or explored consistently
+across both graphs.
+
+
+% ================================================================
+\subsection{The hierarchy of information}
+\label{sub:gi-hierarchy}
+% ================================================================
+
+The lecture's set-theoretic viewpoint can be organized as a sequence of
+increasingly discriminating descriptions:
+\[
+\begin{array}{ccl}
+\text{simple invariants}
+  &\longrightarrow& \text{degrees, components, cycle counts},\\[2pt]
+\text{hyperset decoration}
+  &\longrightarrow& \text{recursive behavior modulo bisimulation},\\[2pt]
+\text{graded refinement}
+  &\longrightarrow& \text{behavior plus successor multiplicities},\\[2pt]
+\text{anchors}
+  &\longrightarrow& \text{symmetry breaking and finer local views}.
+\end{array}
+\]
+
+Each step preserves isomorphism and may separate more non-isomorphic graphs.
+None of the intermediate equivalences should be confused with isomorphism in
+general.  Their value is operational: they expose structure cheaply and
+reduce the remaining search space.
+
+\begin{observation}[Central distinction]
+\label{obs:gi-central-distinction}
+Isomorphism asks for one global bijection preserving all edges.
+Bisimulation asks only whether every local move can be matched.  Color
+refinement adds counts, and anchors add names to selected positions, but the
+global consistency requirement is what makes Graph Isomorphism subtle.
+\end{observation}

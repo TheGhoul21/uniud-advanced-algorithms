@@ -1,0 +1,718 @@
+% ================================================================
+%  Chapter section: Min-Cut and Binary Planar Partition
+%  Lecture 14: two more randomized algorithms + the formal model
+% ================================================================
+
+\section{The Chain Rule for Probability}
+\label{sec:chain-rule}
+
+Our next algorithm --- Karger's Min-Cut --- works by making a sequence of
+dependent random choices: at each step, the outcome depends on everything that
+happened before.  Before seeing it, we need one more probabilistic tool to
+track what can go wrong at each step.
+
+We already know that if $\mathcal{E}_1$ and $\mathcal{E}_2$ are
+\emph{independent} events, then
+\[
+  \Pr[\mathcal{E}_1 \cap \mathcal{E}_2]
+  \;=\; \Pr[\mathcal{E}_1] \cdot \Pr[\mathcal{E}_2].
+\]
+But for \emph{dependent} events the correct formula uses
+\emph{conditional probability}:
+
+\begin{definition}[Conditional probability]
+\label{def:cond-prob}
+The \emph{conditional probability} of $\mathcal{E}_1$ given $\mathcal{E}_2$
+(with $\Pr[\mathcal{E}_2] > 0$) is
+\[
+  \Pr[\mathcal{E}_1 \mid \mathcal{E}_2]
+  \;:=\; \frac{\Pr[\mathcal{E}_1 \cap \mathcal{E}_2]}{\Pr[\mathcal{E}_2]}.
+\]
+\end{definition}
+
+Rearranging: $\Pr[\mathcal{E}_1 \cap \mathcal{E}_2] = \Pr[\mathcal{E}_1 \mid
+\mathcal{E}_2] \cdot \Pr[\mathcal{E}_2]$.  Applying this repeatedly:
+
+\begin{lemma}[Chain rule of probability]
+\label{lem:chain-rule}
+For any events $\mathcal{E}_1, \mathcal{E}_2, \ldots, \mathcal{E}_k$,
+\[
+  \Pr\!\left[\bigcap_{i=1}^{k} \mathcal{E}_i\right]
+  \;=\; \Pr[\mathcal{E}_1]
+    \cdot \Pr\!\left[\mathcal{E}_2 \mid \mathcal{E}_1\right]
+    \cdot \Pr\!\left[\mathcal{E}_3 \mid \mathcal{E}_1 \cap \mathcal{E}_2\right]
+    \cdots
+    \Pr\!\left[\mathcal{E}_k \mid \bigcap_{i=1}^{k-1} \mathcal{E}_i\right].
+\]
+\end{lemma}
+
+\aside{When the events are independent, each conditional probability reduces to the
+unconditional one, and we recover the product rule.}
+
+The chain rule is the right tool whenever a random algorithm makes a
+\emph{sequence} of dependent choices and we want to track the probability that
+all of them are ``good''.
+
+\aside{Note the contrast with the indicator-plus-linearity recipe from
+\Cref{sub:rand-tools}.  Both are probability tools, but they solve different
+problems: indicators decompose a \emph{sum} into independent contributions;
+the chain rule decomposes a \emph{conjunction} of dependent events into a
+product of conditional probabilities.  We will see indicators again in the
+BPP analysis (\Cref{sec:bpp}).}
+
+
+% ================================================================
+\section{The Min-Cut Problem}
+\label{sec:min-cut}
+% ================================================================
+
+\begin{problem}[Min-Cut]
+\label{prob:min-cut}
+Given an undirected multigraph $G = (V, E)$ with $m = |V|$ vertices, find a
+\emph{minimum cut}: a subset $C \subseteq E$ of minimum size such that $(V,
+E \setminus C)$ is disconnected.
+\end{problem}
+
+In other words, we want the smallest set of edges whose removal splits the
+graph into (at least) two connected components.  Unlike shortest paths or
+spanning trees, the objective is on the \emph{structure} of the graph, and
+we can judge a candidate solution as soon as we have one --- we just count its
+edges.
+
+\aside{Min-Cut has deterministic polynomial-time solutions (e.g., by running
+max-flow).  What makes it interesting as a randomized example is that a
+trivially-simple random algorithm already achieves a polynomial bound --- and
+after amplification it is efficient enough for practice.}
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily,
+  node/.style={circle, draw=gray!55, fill=white, minimum size=12pt, inner sep=0pt},
+  cut/.style={draw=red!70!black, very thick, dashed}]
+
+  % Left component
+  \node[node] (a) at (0, 1.0) {};
+  \node[node] (b) at (1.0, 1.8) {};
+  \node[node] (c) at (1.2, 0.2) {};
+  \node[node] (d) at (2.0, 1.0) {};
+
+  \draw[gray!60] (a) -- (b);
+  \draw[gray!60] (a) -- (c);
+  \draw[gray!60] (b) -- (c);
+  \draw[gray!60] (b) -- (d);
+  \draw[gray!60] (c) -- (d);
+
+  % Right component
+  \node[node] (e) at (4.2, 1.8) {};
+  \node[node] (f) at (5.0, 0.2) {};
+  \node[node] (g) at (5.8, 1.0) {};
+
+  \draw[gray!60] (e) -- (f);
+  \draw[gray!60] (f) -- (g);
+  \draw[gray!60] (e) -- (g);
+
+  % Cut edges (the min-cut)
+  \draw[cut] (d) -- (e) node[midway, above, font=\scriptsize\sffamily, text=red!70!black] {$C$};
+  \draw[cut] (d) -- (f);
+
+  % Brace / label
+  \draw[gray!40, dashed, rounded corners=6pt]
+    (-0.4, -0.2) rectangle (2.6, 2.4);
+  \draw[gray!40, dashed, rounded corners=6pt]
+    (3.8, -0.2) rectangle (6.2, 2.4);
+
+  \node[font=\footnotesize\sffamily, text=gray!55, below=3pt] at (1.1, -0.2) {component 1};
+  \node[font=\footnotesize\sffamily, text=gray!55, below=3pt] at (5.0, -0.2) {component 2};
+  \node[font=\footnotesize\sffamily, text=red!70!black, below=3pt] at (3.2, 0.5)
+       {$|C| = 2$};
+\end{tikzpicture}
+\end{center}
+
+
+% ================================================================
+\subsection{Edge contraction}
+\label{sub:contraction}
+% ================================================================
+
+The algorithm is built around a single primitive: \emph{contracting} an edge
+$e = (u, v)$ means merging the two endpoints into a single super-node.  All
+edges between $u$ and $v$ (including $e$ itself and any parallel copies)
+become self-loops and are deleted.  All other edges incident to $u$ or $v$
+are redirected to the new super-node.  The result is a (multi)graph with one
+fewer vertex.
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=18pt, inner sep=0pt},
+  sn/.style={circle, draw=accent, fill=accent!10, minimum size=22pt, inner sep=0pt}]
+
+  % Before
+  \node[nd, label=above:{\scriptsize$u$}] (u) at (0, 0) {};
+  \node[nd, label=above:{\scriptsize$v$}] (v) at (1.4, 0) {};
+  \node[nd] (a) at (-1.0, 0.8) {};
+  \node[nd] (b) at (-1.0,-0.8) {};
+  \node[nd] (c) at ( 2.4, 0.8) {};
+  \node[nd] (d) at ( 2.4,-0.8) {};
+
+  \draw[accent, thick] (u) -- (v) node[midway, below, font=\scriptsize, text=accent] {$e$};
+  \draw[gray!60] (a) -- (u);
+  \draw[gray!60] (b) -- (u);
+  \draw[gray!60] (c) -- (v);
+  \draw[gray!60] (d) -- (v);
+
+  \draw[-{Latex[length=5pt]}, thick] (3.0, 0) -- (3.8, 0)
+       node[midway, above, font=\scriptsize\sffamily] {contract $e$};
+
+  % After
+  \node[sn, label=above:{\scriptsize$u{,}v$}] (uv) at (5.2, 0) {};
+  \node[nd] (a2) at (4.2, 0.8) {};
+  \node[nd] (b2) at (4.2,-0.8) {};
+  \node[nd] (c2) at (6.2, 0.8) {};
+  \node[nd] (d2) at (6.2,-0.8) {};
+
+  \draw[gray!60] (a2) -- (uv);
+  \draw[gray!60] (b2) -- (uv);
+  \draw[gray!60] (c2) -- (uv);
+  \draw[gray!60] (d2) -- (uv);
+
+  \node[font=\scriptsize\sffamily\itshape, text=accent, below=8pt of uv]
+       {self-loops removed};
+\end{tikzpicture}
+\end{center}
+
+The key observation: if we keep contracting edges until only two super-nodes
+remain, the edges between them form a cut of the original graph.
+
+\begin{observation}
+\label{obs:contraction-cut}
+Every cut $C$ of the original graph $G$ survives the contraction process
+unchanged (as a set of edges between the two final super-nodes), \emph{as
+long as we never contract an edge that belongs to $C$}.
+\end{observation}
+
+This is the foundation of Karger's algorithm: choose edges to contract
+uniformly at random and hope we avoid the min-cut edges.
+
+\aside{Self-loops generated during contraction are always discarded --- they
+connect a node to itself and cannot be part of any cut.}
+
+
+% ================================================================
+\subsection{Karger's algorithm}
+\label{sub:kargers}
+% ================================================================
+
+\begin{algorithm}[H]
+\caption{Karger's Contraction Algorithm}
+\label{alg:karger}
+\KwIn{undirected multigraph $G = (V, E)$ with $m = |V|$ vertices}
+\KwOut{a cut of $G$ (hopefully minimum)}
+\While{$|V| > 2$}{
+  Choose an edge $e \in E$ uniformly at random\;
+  Contract $e$ (merge its endpoints, delete self-loops)\;
+}
+\Return the edges remaining between the two super-nodes\;
+\end{algorithm}
+
+The algorithm makes $m - 2$ contraction steps and then reads off the cut.
+It is our first \emph{Monte Carlo} algorithm: it always terminates in
+polynomial time, but may return a cut that is not minimum.  Compare this with
+RandQS (\Cref{sec:randqs}), which is Las Vegas --- it always sorts correctly,
+but the running time fluctuates.
+
+How often does Karger's algorithm succeed?
+
+
+% ================================================================
+\subsection{Probability of success}
+\label{sub:karger-analysis}
+% ================================================================
+
+Fix a minimum cut $C$ with $|C| = k$.  Let $\mathcal{E}_i$ be the event
+``step $i$ does not contract an edge from $C$''.  We want
+$\Pr\!\left[\bigcap_{i=1}^{m-2} \mathcal{E}_i\right]$, the probability that
+$C$ is never touched throughout the algorithm.
+
+\begin{observation}
+\label{obs:min-degree}
+Every vertex $v$ in $G$ has degree $d(v) \ge k$.
+\end{observation}
+
+\noindent\emph{Proof.}  If some vertex $v$ had $d(v) < k$, then the set of
+edges incident to $v$ would be a cut of size $< k$ --- smaller than $C$.
+That contradicts our assumption that $|C| = k$ is a \emph{minimum} cut.
+\hfill$\square$
+
+\medskip
+
+\paragraph{Step 1.}  Before any contraction, $G$ has $m$ vertices.  By
+\Cref{obs:min-degree}, every vertex has degree at least $k$, so the
+handshaking lemma gives
+\[
+  |E| \;\ge\; \frac{mk}{2}.
+\]
+The probability that the first random edge lands in $C$ is at most
+$k / (mk/2) = 2/m$, so
+\[
+  \Pr[\mathcal{E}_1] \;\ge\; 1 - \frac{2}{m}.
+\]
+
+\paragraph{Step $i$.}  Conditional on $\mathcal{E}_1 \cap \cdots \cap
+\mathcal{E}_{i-1}$, the graph has $m - (i-1)$ vertices and still contains
+$C$ intact, so still has at least $(m - (i-1)) \cdot k/2$ edges.  The
+probability of hitting $C$ at step $i$ is at most
+\[
+  \frac{k}{\frac{k(m-i+1)}{2}} = \frac{2}{m - i + 1},
+\]
+so
+\[
+  \Pr\!\left[\mathcal{E}_i \;\Big|\; \bigcap_{j=1}^{i-1} \mathcal{E}_j\right]
+  \;\ge\; 1 - \frac{2}{m - i + 1}.
+\]
+
+\paragraph{Applying the chain rule.}  We apply \Cref{lem:chain-rule} to all
+$m - 2$ steps:
+\begin{align*}
+  \Pr\!\left[\bigcap_{i=1}^{m-2} \mathcal{E}_i\right]
+  &\;\ge\; \prod_{i=1}^{m-2} \left(1 - \frac{2}{m - i + 1}\right) \\
+  &\;=\; \frac{m-2}{m} \cdot \frac{m-3}{m-1} \cdot \frac{m-4}{m-2}
+         \cdots \frac{2}{4} \cdot \frac{1}{3}.
+\end{align*}
+
+Collect the numerators and denominators separately:
+\begin{align*}
+  \text{numerators:} &\quad (m-2)(m-3)(m-4)\cdots 2 \cdot 1 \;=\; (m-2)!, \\
+  \text{denominators:} &\quad m(m-1)(m-2)\cdots 4 \cdot 3
+    \;=\; \frac{m!}{1 \cdot 2} \;=\; \frac{m!}{2}.
+\end{align*}
+The integers $3, 4, \ldots, m-2$ appear in \emph{both} lists and cancel.
+What survives is:
+\[
+  \frac{(m-2)!}{m!/2}
+  \;=\; \frac{2 \cdot (m-2)!}{m!}
+  \;=\; \frac{2}{m(m-1)}.
+\]
+
+\begin{theorem}[Karger correctness probability]
+\label{thm:karger-prob}
+A single run of \Cref{alg:karger} returns a minimum cut with probability at
+least
+\[
+  \frac{2}{m(m-1)} \;=\; \binom{m}{2}^{-1} \;\ge\; \frac{2}{m^2}.
+\]
+\end{theorem}
+
+The bound is tight: there are graphs where exactly $\binom{m}{2}$ distinct
+minimum cuts exist, each found with probability $\binom{m}{2}^{-1}$.
+
+\begin{example}[Two runs of Karger's algorithm]
+\label{ex:karger-trace}
+Take the graph $G$ with four nodes $\{1,2,3,4\}$ and edges
+$(1,2), (1,3), (2,3), (1,4)$.
+The minimum cut is $C = \{(1,4)\}$ (separating node $4$ from the rest),
+with $|C| = 1$.  The theorem predicts success probability $\ge 2/12 = 1/6$.
+
+\paragraph{Run A --- lucky.}
+\begin{enumerate}[nosep, leftmargin=*]
+  \item Contract $(1,2)$: merge into super-node $\{1,2\}$.  New edges:
+        $\{1,2\}\text{--}3$ (×2, from $(1,3)$ and $(2,3)$),
+        $\{1,2\}\text{--}4$ (×1, from $(1,4)$).
+  \item Contract $\{1,2\}\text{--}3$: merge into $\{1,2,3\}$.
+        Remaining edge: $\{1,2,3\}\text{--}4$ (×1).
+  \item Two nodes remain.  \textbf{Cut returned: 1 edge = min-cut.} \checkmark
+\end{enumerate}
+
+\paragraph{Run B --- unlucky.}
+\begin{enumerate}[nosep, leftmargin=*]
+  \item Contract $(1,2)$: same as above.
+        Edges: $\{1,2\}\text{--}3$ (×2), $\{1,2\}\text{--}4$ (×1).
+  \item Contract $\{1,2\}\text{--}4$: merge into $\{1,2,4\}$.
+        Remaining edges: $\{1,2,4\}\text{--}3$ (×2).
+  \item Two nodes remain.  \textbf{Cut returned: 2 edges $\neq$ min-cut.} $\times$
+\end{enumerate}
+
+Run B failed because step 2 contracted the only cut edge $(1,4)$
+--- exactly the event the analysis says we must avoid.
+\end{example}
+
+
+% ================================================================
+\subsection{Amplification by repetition}
+\label{sub:karger-amplification}
+% ================================================================
+
+A single run succeeds with probability $\ge 2/m^2$ --- not very impressive.
+But we can repeat the algorithm independently and keep the best result.
+
+If we run Karger's algorithm $h$ times and return the smallest cut seen, the
+probability that \emph{all} $h$ runs fail is at most
+\[
+  \left(1 - \frac{2}{m^2}\right)^h.
+\]
+
+Choosing $h = m^2 / 2$ runs:
+\[
+  \left(1 - \frac{2}{m^2}\right)^{\frac{m^2}{2}}
+  \;\le\; \left(1 - \frac{1}{m^2/2}\right)^{\frac{m^2}{2}}
+  \;\xrightarrow{m\to\infty}\; e^{-1}
+  \;<\; 0.37.
+\]
+
+\aside{The inequality $(1 - 1/t)^t \le e^{-1}$ holds for all $t > 0$.  Here
+$t = m^2/2$.}
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=0.38cm, y=4.5cm]
+  % axes
+  \draw[->, gray!60] (0,0) -- (19.5, 0) node[right] {$h$ (runs)};
+  \draw[->, gray!60] (0,0) -- (0, 1.15) node[above] {failure prob.};
+  % y ticks
+  \foreach \y/\lab in {0.37/1/e, 1.0/1} {
+    \draw[gray!40] (-0.3, \y) -- (0, \y);
+    \node[anchor=east, text=gray!55] at (-0.4, \y) {$\lab$};
+  }
+  % x ticks
+  \foreach \x in {3,6,9,12,15,18} {
+    \draw[gray!40] (\x, -0.02) -- (\x, 0);
+    \node[below=2pt, text=gray!55] at (\x, 0) {\x};
+  }
+  % the curve: (1 - 2/36)^h = (34/36)^h, for m=6 so m^2/2=18
+  \draw[accent, thick, domain=0:18, samples=40]
+    plot (\x, {(34/36)^\x});
+  % 1/e reference line
+  \draw[orange!70!black, dashed, thin] (0, 0.368) -- (18.5, 0.368)
+       node[right, text=orange!70!black] {$1/e$};
+  % h = m^2/2 = 18 marker
+  \draw[red!50!black, dotted, thin] (18, 0) -- (18, {(34/36)^18})
+       node[midway, right=2pt, text=red!50!black] {};
+  \filldraw[red!50!black] (18, {(34/36)^18}) circle (1.5pt);
+  \node[anchor=west, text=red!50!black, font=\scriptsize\sffamily]
+       at (18.2, {(34/36)^18}) {$h = m^2/2$};
+  % caption
+  \node[font=\footnotesize\sffamily, text=gray!55, anchor=north]
+       at (9, -0.08) {Failure probability $(1-2/m^2)^h$ for $m=6$};
+\end{tikzpicture}
+\end{center}
+
+This is the canonical \emph{Monte Carlo amplification} pattern:
+\begin{quote}
+\emph{A one-sided Monte Carlo algorithm with success probability $p$ can be
+boosted to success probability $1 - \delta$ by running it
+$\lceil \log(1/\delta) / \log(1/(1-p)) \rceil$ times and taking the best
+answer.}
+\end{quote}
+
+
+% ================================================================
+\section{Binary Planar Partition}
+\label{sec:bpp}
+% ================================================================
+
+Karger's algorithm was built around one idea: assign a \emph{random order}
+to the edges and process them.  The BPP algorithm below uses the same idea
+on a completely different domain --- line segments in the plane --- and the
+analysis produces the same $\Oh{n \log n}$ harmonic-number bound by a
+structurally identical ``first-in-a-set'' argument.
+
+\begin{problem}[Binary Planar Partition]
+\label{prob:bpp}
+Given a set $S = \{s_1, \ldots, s_n\}$ of non-intersecting line segments in
+the plane, a \emph{binary planar partition (BPP)} is a recursive subdivision
+of the plane by lines such that every cell of the resulting partition contains
+at most one segment (or part of a segment).
+\end{problem}
+
+The subdivision is represented as a binary tree.  Each internal node
+corresponds to a region-and-splitting-line pair $(r, \ell)$; its two children
+are the two sub-regions produced by cutting $r$ with $\ell$.  The leaves are
+the final cells, each containing at most one segment.
+
+\paragraph{Why BPP?}  The \emph{Painter's algorithm} renders a 3-D scene on
+a 2-D screen by drawing objects from back to front.  With a BPP, the algorithm
+can decide the correct drawing order in time proportional to the number of
+leaves --- so a small BPP means fast rendering.
+
+\paragraph{The difficulty.}  In the worst case a BPP may have
+\emph{more leaves than segments}: if a splitting line cuts one of the segments
+in $S$ into two pieces, both pieces must live in their respective cells.
+Minimizing the number of leaves (i.e., the number of such ``fragment
+events'') is the goal.  Adversarial deterministic strategies can be forced to
+create $\Omega(n^2)$ leaves on carefully crafted inputs.
+
+
+% ================================================================
+\subsection{Autopartitions and the RandAuto algorithm}
+\label{sub:randauto}
+% ================================================================
+
+An \emph{autopartition} is a BPP where every splitting line $\ell$ is the
+line \emph{extending some segment} $s_i \in S$.  That is, the line $\ell(s_i)$
+containing segment $s_i$ is used as the splitter whenever segment $s_i$ is
+chosen.  The splitting line can be assigned to either side after the cut.
+
+Autopartitions are natural: every segment ``suggests'' its own splitting line.
+The question is which segments to use, and in what order.
+
+\begin{algorithm}[H]
+\caption{RandAuto}
+\label{alg:randauto}
+\KwIn{a set $S = \{s_1, \ldots, s_n\}$ of non-intersecting line segments}
+\KwOut{a binary autopartition $P_\pi$ of $S$}
+Pick a permutation $\pi$ of $\{1, \ldots, n\}$ uniformly at random\;
+\While{some region contains more than one segment}{
+  Find the first $i$ in $\pi$ such that $s_i$ cuts the current region\;
+  Split that region with $\ell(s_i)$\;
+}
+\Return the resulting partition tree\;
+\end{algorithm}
+
+The key design choice is to make all random decisions \emph{upfront} in a
+single shuffle, before the algorithm looks at any geometry.  This
+\emph{front-loading} of randomness turns $\pi$ into a fixed global object we
+can reason about all at once, rather than a sequence of adaptive decisions
+whose probabilities would be tangled together.
+
+
+% ================================================================
+\subsection{Expected size: $\Oh{n \log n}$}
+\label{sub:bpp-analysis}
+% ================================================================
+
+\begin{theorem}[RandAuto expected size]
+\label{thm:randauto}
+The expected number of leaves of the partition produced by
+\Cref{alg:randauto} is $\Oh{n \log n}$.
+\end{theorem}
+
+\begin{corollary}
+\label{cor:bpp-exists}
+For every set $S$ of $n$ non-intersecting segments, there exists a binary
+autopartition with $\Oh{n \log n}$ leaves.
+\end{corollary}
+
+The corollary follows from the theorem by a standard argument: if the
+\emph{expected} size is $\Oh{n \log n}$, then some specific permutation
+must achieve size $\Oh{n \log n}$ (otherwise the expectation would be larger).
+
+\paragraph{Setup.}  For segments $u, v \in S$ with $u \neq v$, define the
+\emph{index}:
+\[
+  \operatorname{index}(u, v)
+  \;=\; \begin{cases}
+    i & \text{if } \ell(u) \text{ intersects exactly } i-1 \text{ other segments}\\
+      & \text{before it reaches } v, \\
+    \infty & \text{if } \ell(u) \text{ does not intersect } v \text{ at all.}
+  \end{cases}
+\]
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily, x=1cm, y=0.6cm]
+  % the line l(u)
+  \draw[dashed, gray!60, thick] (-0.5, 0) -- (7.5, 0)
+       node[right, font=\scriptsize\sffamily] {$\ell(u)$};
+  % the segment u itself
+  \draw[accent, very thick] (0, 0) -- (1.2, 0)
+       node[midway, above=3pt, font=\scriptsize\sffamily, text=accent] {$u$};
+  % segments crossed before v
+  \foreach \x/\lab in {2.2/u_1, 3.5/u_2, 5.0/u_{i-1}} {
+    \draw[gray!60, thick] (\x, -0.7) -- (\x, 0.7)
+         node[above=2pt, font=\scriptsize\sffamily, text=gray!55] {$\lab$};
+  }
+  \node[font=\scriptsize\sffamily, text=gray!40] at (4.25, 0.9) {$\cdots$};
+  % segment v
+  \draw[orange!70!black, very thick] (6.2, -0.7) -- (6.2, 0.7)
+       node[above=2pt, font=\scriptsize\sffamily, text=orange!70!black] {$v$};
+  % brace
+  \draw[decorate, decoration={brace, amplitude=4pt, raise=8pt}]
+       (2.0, -0.7) -- (6.0, -0.7)
+       node[midway, below=14pt, font=\scriptsize\sffamily]
+            {$i-1$ segments before $v$, so $\operatorname{index}(u,v) = i$};
+\end{tikzpicture}
+\end{center}
+
+We write $u \dashv v$ (read ``$u$ cuts $v$'') if the line $\ell(u)$ actually
+cuts segment $v$ during the execution of RandAuto --- that is, $\ell(u)$ is
+used as a splitter while $v$ is still intact in the current region.
+
+\begin{observation}
+\label{obs:cut-condition}
+$u \dashv v$ occurs if and only if $u$ appears before $u_1, u_2, \ldots,
+u_{i-1}$, and $v$ in the permutation $\pi$, where $u_1, \ldots, u_{i-1}$
+are the segments that $\ell(u)$ intersects before reaching $v$.
+\end{observation}
+
+Why?  The line $\ell(u)$ reaches $v$ only if no earlier segment in the
+order $\pi$ has already split off $v$ into a separate region.  That happens
+exactly when $u$ comes first in $\pi$ among $\{u, u_1, \ldots, u_{i-1}, v\}$.
+
+\paragraph{Bounding the probability.}  Among the $i + 1$ elements
+$\{u, u_1, \ldots, u_{i-1}, v\}$, the probability that $u$ is first in $\pi$
+is exactly $1/(i+1)$ by symmetry.  Let $C_{u,v}$ be the indicator that
+$u \dashv v$.  Then:
+\[
+  \mathbb{E}[C_{u,v}]
+  \;=\; \Pr[u \dashv v]
+  \;\le\; \frac{1}{\operatorname{index}(u,v) + 1}.
+\]
+
+\paragraph{Counting leaves.}  The partition has $n$ leaves to start with (one
+per segment).  Each time some $u$ cuts $v$, the leaf for $v$'s region splits
+into two --- adding one extra leaf.  So the total number of leaves is
+\[
+  n \;+\; \sum_u \sum_{v} C_{u,v}.
+\]
+
+Taking expectations and applying linearity:
+\[
+  \mathbb{E}[\text{leaves}]
+  \;=\; n + \sum_u \sum_v \Pr[u \dashv v]
+  \;\le\; n + \sum_u \sum_{\substack{v \,:\, \operatorname{index}(u,v) \neq \infty}}
+    \frac{1}{\operatorname{index}(u,v) + 1}.
+\]
+
+For a fixed $u$, how many $v$ can have $\operatorname{index}(u,v) = i$?
+Think of $\ell(u)$ as a directed line that exits $u$ in two directions
+(left and right).  The segments in $S$ are non-intersecting, so $\ell(u)$
+meets them one at a time in a well-defined order on each side.  The
+$i$-th segment encountered going \emph{left} has index $i$; so does the
+$i$-th segment encountered going \emph{right}.  That is at most two
+segments in total.  (There could be fewer if $\ell(u)$ has no $i$-th
+crossing on one side.)
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily, x=1cm, y=0.7cm]
+  \draw[dashed, gray!60, thick] (-1, 0) -- (7, 0)
+       node[right, font=\scriptsize\sffamily] {$\ell(u)$};
+  \draw[accent, very thick] (0, 0) -- (1.0, 0)
+       node[midway, above=3pt, font=\scriptsize\sffamily, text=accent] {$u$};
+  \draw[gray!60, thick] (-0.8, -0.8) -- (-0.8, 0.8)
+       node[above=2pt, font=\scriptsize\sffamily] {$v_L$};
+  \draw[gray!60, thick] (3.5, -0.8) -- (3.5, 0.8)
+       node[above=2pt, font=\scriptsize\sffamily] {$v_R$};
+  \node[font=\scriptsize\sffamily, text=gray!55] at (3.0, -1.3)
+       {$\le 2$ segments at each index};
+\end{tikzpicture}
+\end{center}
+
+Therefore, for each fixed $u$:
+\[
+  \sum_v \frac{1}{\operatorname{index}(u,v)+1}
+  \;\le\; \sum_{i=1}^{n-1} \frac{2}{i+1}
+  \;\le\; 2 H_n,
+\]
+where $H_n = \sum_{k=1}^n 1/k$ is the $n$-th harmonic number.
+
+Summing over all $n$ segments $u$:
+\[
+  \mathbb{E}[\text{leaves}]
+  \;\le\; n + 2n H_n
+  \;\in\; \Oh{n \log n}. \qed
+\]
+
+\aside{Recall from \Cref{sub:harmonic} that $H_n = \Th{\log n}$.
+The same harmonic-number calculation appeared in the RandQS analysis ---
+this is not a coincidence.  Both proofs boil down to the same
+``first-in-a-set'' symmetry argument.}
+
+\begin{exercise}
+\label{ex:bpp-termination}
+Prove that \Cref{alg:randauto} always terminates.
+Hint: show that every split step strictly decreases the number of segments
+in the region being split.
+\end{exercise}
+
+\begin{exercise}
+\label{ex:bpp-runtime}
+Show that the expected running time of \Cref{alg:randauto} (not just its
+output size) is also $\Oh{n \log n}$.
+\end{exercise}
+
+
+% ================================================================
+\section{The Formal Computational Model}
+\label{sec:prob-turing}
+% ================================================================
+
+Having seen two concrete randomized algorithms --- one Las Vegas (RandQS),
+one Monte Carlo (Karger) --- we can now give the formal machine model that
+underlies them.  The model makes precise what ``a polynomial-time randomized
+algorithm'' means, and connects Karger's Monte Carlo amplification to the
+complexity class $\mathbf{BPP}$.
+
+\begin{definition}[Deterministic Turing machine]
+\label{def:dtm}
+A \emph{deterministic Turing machine} is a quadruple $M = (S, \Sigma, \delta,
+s)$, where:
+\begin{itemize}[nosep, leftmargin=*]
+  \item $S$ is a finite set of \emph{states}, with $s \in S$ the
+        \emph{initial state}.
+  \item $\Sigma$ is a finite \emph{tape alphabet}, containing special symbols
+        $\textsc{blank}$ and $\textsc{first}$.
+  \item $\delta : S \times \Sigma \to
+        (S \cup \{\textsc{halt}, \textsc{yes}, \textsc{no}\}) \times \Sigma
+        \times \{\leftarrow, \rightarrow, \textsc{stay}\}$
+        is the \emph{transition function}.
+\end{itemize}
+The machine has three halting states: $\textsc{halt}$, $\textsc{yes}$
+(accept), $\textsc{no}$ (reject).
+\end{definition}
+
+A \emph{probabilistic Turing machine} (PTM) augments this by adding one new
+operation: in a single step, the machine can flip a fair coin and branch on
+the outcome.  Equivalently, the transition function $\delta$ becomes
+probabilistic --- from each $(s, \sigma)$ pair the machine can move to one of
+two next configurations, each with probability $1/2$.
+
+\aside{Think of the PTM as a deterministic TM with a second \emph{coin-flip
+tape} pre-loaded with an infinite sequence of fair, independent bits.
+Whenever the machine needs to make a random choice, it reads one bit from
+this tape.  The randomness in the computation comes entirely from this tape;
+on any fixed bit sequence the machine is deterministic.}
+
+\begin{center}
+\begin{tikzpicture}[font=\small\sffamily, x=1cm, y=1cm,
+  nd/.style={circle, draw=gray!55, fill=white, minimum size=20pt, inner sep=0pt}]
+
+  \node[font=\normalsize\sffamily\bfseries] at (3, 3.2) {Computation tree of a PTM};
+
+  % root
+  \node[nd] (r) at (3, 2.5) {};
+  % level 1
+  \node[nd] (l1) at (1.5, 1.5) {};
+  \node[nd] (r1) at (4.5, 1.5) {};
+  % level 2
+  \node[nd] (ll) at (0.5, 0.5) {};
+  \node[nd] (lr) at (2.5, 0.5) {};
+  \node[nd] (rl) at (3.5, 0.5) {};
+  \node[nd] (rr) at (5.5, 0.5) {};
+
+  \draw[gray!55] (r) -- (l1) node[midway, left, font=\scriptsize] {$\tfrac{1}{2}$};
+  \draw[gray!55] (r) -- (r1) node[midway, right, font=\scriptsize] {$\tfrac{1}{2}$};
+  \draw[gray!55] (l1) -- (ll);
+  \draw[gray!55] (l1) -- (lr);
+  \draw[gray!55] (r1) -- (rl);
+  \draw[gray!55] (r1) -- (rr);
+
+  \node[font=\scriptsize\sffamily, text=gray!55] at (3, -0.1)
+       {leaves = computation paths; depth = $f(n)$ for input size $n$};
+\end{tikzpicture}
+\end{center}
+
+Each computation on a fixed input traces a path through a binary tree of
+height equal to the running time $f(n)$.  Different paths (i.e., different
+sequences of coin flips) lead to different outcomes.
+
+\paragraph{Complexity classes.}  The PTM captures the complexity class
+$\mathbf{BPP}$ (Bounded-error Probabilistic Polynomial time): languages
+decided by polynomial-time PTMs with error probability at most $1/3$ on
+every input.  The ``bounded-error'' qualification corresponds exactly to the
+Monte Carlo amplification technique we saw above: if the machine has
+constant-bounded error, we can amplify to exponentially small error by
+independent repetition.
+
+\begin{remark}[Derandomization]
+\label{rem:derandomization}
+A central open question in complexity theory is whether $\mathbf{BPP} =
+\mathbf{P}$: can every randomized polynomial algorithm be \emph{derandomized}
+into a deterministic one with only a polynomial slowdown?  Most experts
+believe yes, but no unconditional proof is known.
+\end{remark}

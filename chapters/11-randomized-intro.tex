@@ -1,0 +1,341 @@
+% ================================================================
+%  Chapter section: Introduction to Randomized Algorithms
+%  Lecture 12 (tail) + Lecture 13 (opening): the paradigm shift
+% ================================================================
+
+\section{A Different Kind of Algorithm}
+\label{sec:rand-intro}
+
+Up to this point every algorithm we have seen has been \emph{deterministic}:
+given the same input, it makes the same choices, follows the same trajectory,
+and produces the same output --- every time.  In this chapter we relax that.
+We give the algorithm access to a stream of random bits, and we let it consult
+the stream whenever it needs to make a choice.
+
+The idea is disarmingly simple, but the consequences are deep.  Two runs of
+the same algorithm on the same input may now take different paths, finish in
+different times, and --- depending on the setup --- even produce different
+outputs.  To analyse such an algorithm we have to reason about
+\emph{probabilities}, not single executions.
+
+\begin{definition}[Randomized algorithm, after Karp]
+\label{def:rand-algorithm}
+A \emph{randomized algorithm} is one that receives, in addition to its input
+data, a stream of random bits that it can use for the purpose of making
+random choices.
+\end{definition}
+
+\aside{We think of the stream as an infinite sequence of fair independent
+coin flips.  In practice it is produced by a pseudorandom generator; we will
+not worry about how many bits we consume or how hard they are to produce.}
+
+Two runs of a randomized algorithm on the same input are two different points
+in an enormous probability space --- the space of all possible bit streams.
+Everything we want to say about the algorithm (time, space, correctness) is a
+random variable on this space.
+
+
+% ================================================================
+\subsection{Randomness as a computational resource}
+\label{sub:randomness-as-resource}
+% ================================================================
+
+Classical complexity theory measures algorithms by how much of two resources
+they consume: \emph{time} and \emph{space}.  A randomized algorithm uses a
+third: \emph{random bits}.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm, y=1cm, font=\small\sffamily,
+  pill/.style={rectangle, rounded corners=3pt, draw=gray!55, fill=gray!6,
+               minimum width=2.4cm, minimum height=1.0cm, align=center,
+               inner sep=4pt}]
+  \node[pill] (t) at (0, 0) {time};
+  \node[pill] (s) at (3, 0) {space};
+  \node[pill, draw=accent!80, fill=accent!10, text=accent!60!black]
+       (r) at (6, 0) {\textbf{random bits}};
+  \node[font=\footnotesize\itshape, text=gray!60, below=2pt of t]
+       {\# steps};
+  \node[font=\footnotesize\itshape, text=gray!60, below=2pt of s]
+       {\# memory cells};
+  \node[font=\footnotesize\itshape, text=accent!60!black, below=2pt of r]
+       {\# coin flips};
+\end{tikzpicture}
+\end{center}
+
+Randomness sits on the same conceptual shelf as time and space: we can
+measure it, charge for it, ask how much of it an algorithm needs.  Some
+algorithms are wasteful with random bits; others are remarkably frugal.  Just
+as we say ``quicksort uses $\Oh{n \log n}$ time'', we can say ``RandQS uses
+$\Oh{n \log n}$ random bits''.
+
+This framing is more than cosmetic.  It suggests questions we would not
+otherwise ask: \emph{can we always derandomize?}  \emph{If random bits are
+expensive, can we reuse them?}  \emph{Are $k$-wise independent bits
+sufficient?}  These questions fuel an entire subfield; we will only touch
+them briefly.
+
+
+% ================================================================
+\subsection{Two flavors: Las Vegas and Monte Carlo}
+\label{sub:las-vegas-monte-carlo}
+% ================================================================
+
+Because correctness and running time are now random variables, we can choose
+\emph{which of the two} we let the randomness affect.  This gives two
+complementary styles of randomized algorithm:
+
+\begin{center}
+\begin{tabular}{p{0.28\linewidth} p{0.31\linewidth} p{0.31\linewidth}}
+  \toprule
+  & \textbf{Las Vegas} & \textbf{Monte Carlo} \\
+  \midrule
+  Output & always correct & correct with probability $\ge 1 - \varepsilon$ \\
+  Running time & random variable; we analyse $\mathbb{E}[T]$ & deterministic
+               (or bounded with high probability) \\
+  Typical move on bad luck & the algorithm just runs longer & the algorithm
+               returns a wrong answer \\
+  First example we will see & RandQS & Karger's Min-Cut (\Cref{sec:min-cut}) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+
+\aside{A Las Vegas algorithm can always be turned into a Monte Carlo one by
+cutting it off after, say, $3\mathbb{E}[T]$ steps and returning a default
+answer.  Going the other direction is much harder in general.}
+
+In this chapter we focus on the Las Vegas setting: the algorithm \emph{always}
+returns the correct sorted order; only the \emph{time it takes} fluctuates.
+
+
+% ================================================================
+\subsection{Expected time $\neq$ average-case time}
+\label{sub:expected-vs-average}
+% ================================================================
+
+A subtle but crucial distinction.  When a textbook says ``quicksort is
+$\Oh{n \log n}$ on average'', it usually means this:
+
+\begin{quote}\itshape
+Assume the input is drawn uniformly from some distribution (e.g., all $n!$
+permutations of $\{1,\ldots,n\}$ equally likely).  Then the expected running
+time over that distribution is $\Oh{n \log n}$.
+\end{quote}
+
+This is the \emph{average case}.  It is a statement about the \emph{input};
+the algorithm itself is deterministic.  If an adversary picks a worst-case
+input (already sorted, for example), we are back to $\Oh{n^2}$.
+
+The expected running time of a randomized algorithm is a very different
+animal:
+
+\begin{quote}\itshape
+For \emph{every fixed input}, the expected running time over the random bits
+is $\Oh{n \log n}$.
+\end{quote}
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize\sffamily, x=1cm, y=1cm,
+  box/.style={rectangle, rounded corners=3pt, draw=gray!60,
+              minimum width=5.6cm, minimum height=1.6cm, align=left,
+              inner sep=7pt},
+  label/.style={font=\small\sffamily\bfseries}
+]
+  \node[box, fill=orange!5, draw=orange!60!black]
+       (avg) at (0, 0)
+       {\textbf{Average case} (deterministic algorithm):\\
+        assumption on \textbf{input distribution};\\
+        adversary-chosen input can break it.};
+  \node[box, fill=accent!6, draw=accent!70, text=accent!65!black]
+       (exp) at (7, 0)
+       {\textbf{Expected time} (randomized algorithm):\\
+        assumption on the \textbf{coin flips};\\
+        holds for \emph{every} input, no matter how adversarial.};
+  \node[label, text=orange!60!black, above=4pt of avg] {Average-case};
+  \node[label, text=accent!65!black, above=4pt of exp] {Expected};
+\end{tikzpicture}
+\end{center}
+
+\medskip
+
+The randomness has moved from the input to the algorithm.  An adversary who
+picks a worst-case input no longer has a grip on the algorithm's behavior ---
+the coin flips are hidden from the adversary.  This is a strictly stronger
+guarantee, and it is the main reason we care about randomized algorithms even
+when a deterministic one with the same average-case bound exists.
+
+\begin{remark}[Philosophical note]
+\label{rem:rand-adversary}
+Randomized analysis can be phrased as a two-player game.  The adversary picks
+the input; then the algorithm flips its coins.  Even knowing the algorithm's
+code, the adversary cannot predict the outcome of the flips, so it cannot
+steer the algorithm into a pathological trajectory.  Deterministic
+average-case analysis inverts this: the algorithm is transparent, the input
+is ``picked by nature'' according to a benign distribution.
+\end{remark}
+
+\begin{example}[The same input, two algorithms]
+\label{ex:rand-adversarial-input}
+Consider the sorted array $S = (1, 2, 3, 4, 5, 6, 7, 8)$ --- an
+``adversarial'' input for QuickSort if the pivot is chosen as the first
+element.
+
+\paragraph{Deterministic QuickSort (pivot $=$ first element).}  The pivot is
+always the smallest element of the current subproblem.  Every partition
+splits $S$ into $S_1 = \varnothing$ and $S_2$ containing everything else.
+The recursion tree is a chain of length $n$:
+\[
+  \text{comparisons} \;=\; (n-1) + (n-2) + \cdots + 1 \;=\; \binom{n}{2} \;=\; 28.
+\]
+For $n = 10^4$ this is $\approx 5\times 10^7$; for $n = 10^6$, $\approx 5\times
+10^{11}$.  Definitely $\Theta(n^2)$.
+
+\paragraph{RandQS on the same input.}  The pivot at each level is chosen
+uniformly at random from the current subproblem.  The input is the same
+sorted array, but now:
+\begin{itemize}[nosep]
+  \item At the root we pick one of $8$ elements uniformly, each with
+        probability $1/8$.
+  \item The chance that we again pick the smallest element at the root is
+        $1/8$; the chance that we pick an interior element (a balanced-ish
+        split) is much larger.
+\end{itemize}
+By \Cref{thm:randqs} (next section), the expected number of comparisons is
+at most $2 n H_n \approx 2 \cdot 8 \cdot H_8 \approx 43$, regardless of the
+input's structure.
+
+\aside{The adversary picked the sorted array hoping to hurt us.  For
+deterministic QS it worked --- $28$ comparisons, $\Theta(n^2)$ in general.
+For RandQS it didn't --- the expected cost is the same as on any other input
+of size $n$.}
+\end{example}
+
+
+% ================================================================
+\subsection{Why bother: the trade-off}
+\label{sub:rand-tradeoffs}
+% ================================================================
+
+Randomization is not free.  We pay in three ways.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{A source of random bits.}  Not always obvious to obtain in
+        practice; pseudo-random generators suffice for most purposes but come
+        with their own caveats.
+  \item \textbf{Variance.}  The running time or the correctness (depending on
+        the flavor) is no longer a single number.  Most of the time it is
+        near the expectation; occasionally, it isn't.
+  \item \textbf{Harder analysis.}  Proving bounds now involves probability
+        theory --- expectation, concentration, union bounds.
+\end{itemize}
+
+In exchange we get:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Simplicity.}  Randomized algorithms are often dramatically
+        shorter than their best deterministic counterparts.  (The standard
+        quicksort pseudocode is half a page; balancing a deterministic
+        worst-case $\Oh{n \log n}$ comparison sort takes considerably more.)
+  \item \textbf{Adversary-proof guarantees.}  As above: worst-case expected
+        bounds that hold for \emph{every} input.
+  \item \textbf{Sometimes, the only known way.}  For certain problems (primality
+        testing before AKS, certain streaming and sketching tasks, certain
+        distributed coordination problems) the best known algorithms are
+        genuinely randomized.
+\end{itemize}
+
+
+% ================================================================
+\subsection{The two tools we'll keep using}
+\label{sub:rand-tools}
+% ================================================================
+
+Almost every analysis in this chapter will lean on the same two simple
+probability facts.
+
+\paragraph{Indicator random variables.}  Given an event $\mathcal{E}$, its
+\emph{indicator} is
+\[
+  X_{\mathcal{E}} \;=\; \begin{cases} 1 & \text{if } \mathcal{E} \text{ occurs}, \\ 0 & \text{otherwise}, \end{cases}
+  \qquad
+  \mathbb{E}[X_{\mathcal{E}}] \;=\; \Pr[\mathcal{E}].
+\]
+So computing the expectation of an indicator reduces to computing a probability.
+
+\paragraph{Linearity of expectation.}  For any random variables $X_1,
+\ldots, X_N$ (not necessarily independent!):
+\[
+  \mathbb{E}\!\left[\sum_{i=1}^{N} X_i\right] \;=\; \sum_{i=1}^{N} \mathbb{E}[X_i].
+\]
+
+These two facts combined yield a universal recipe:
+
+\begin{quote}
+\emph{To bound the expected value of some aggregate count, write it as a sum
+of indicators, compute the probability of each indicator being $1$, and sum
+the probabilities.}
+\end{quote}
+
+We will use this pattern immediately in the next section to analyze RandQS.
+Keep it in mind; it will reappear in almost every argument we make.
+
+\begin{example}[Warm-up: expected fixed points of a random permutation]
+\label{ex:warmup-fixed-points}
+As a gentle first application of the recipe, let us count the expected number
+of \emph{fixed points} in a uniformly random permutation $\pi$ of
+$\{1, \ldots, n\}$: that is, how many $i$ satisfy $\pi(i) = i$.
+
+Let $X_i$ be the indicator ``$\pi(i) = i$''.  The total number of fixed
+points is $X = \sum_{i=1}^{n} X_i$.
+
+\paragraph{Step 1 --- expectation of each indicator.}  By symmetry, $\pi(i)$
+is uniformly distributed over $\{1, \ldots, n\}$, so
+\[
+  \mathbb{E}[X_i] \;=\; \Pr[\pi(i) = i] \;=\; \tfrac{1}{n}.
+\]
+
+\paragraph{Step 2 --- sum.}  By linearity of expectation,
+\[
+  \mathbb{E}[X] \;=\; \sum_{i=1}^{n} \mathbb{E}[X_i] \;=\; n \cdot \tfrac{1}{n} \;=\; 1.
+\]
+
+\aside{The linearity trick works even though the $X_i$ are \emph{very
+dependent}: if $\pi(1) = 1$ is fixed, the other $X_i$'s are constrained to
+agree on the remaining values.  Independence is never needed --- that is the
+magic of linearity.}
+
+\noindent On average, a random permutation has exactly one fixed point,
+regardless of $n$.  Notice how much the recipe did for us: no casework, no
+inclusion--exclusion, no generating functions.  One indicator, one
+probability, one sum.
+\end{example}
+
+\begin{exercise}
+\label{ex:rand-intro-dice}
+Roll $n$ independent fair six-sided dice.  Let $X$ be the number of $6$'s
+observed.
+\begin{enumerate}[label=(\alph*)]
+  \item Define an appropriate indicator $X_i$ for each die.
+  \item Compute $\mathbb{E}[X_i]$.
+  \item Use linearity to compute $\mathbb{E}[X]$ for general $n$.
+  \item Sanity-check: for $n = 6$, is your answer the same as what the usual
+        binomial formula gives?
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}
+\label{ex:rand-intro-adversary}
+Consider a variant of deterministic QuickSort that chooses the pivot as the
+\emph{median} of the current subproblem (computed in linear time with some
+selection algorithm).  It runs in worst-case $\Oh{n \log n}$.
+\begin{enumerate}[label=(\alph*)]
+  \item How is its guarantee different from that of RandQS?  In particular,
+        is there any input that can force more than $\Oh{n \log n}$ time?
+  \item What does each algorithm gain or lose compared to the other?  Think
+        about code simplicity, hidden constants, and robustness to a changing
+        adversary model.
+  \item Is the median-pivot variant ``as good as'' the randomized one, or is
+        there a sense in which randomness is still buying us something?
+\end{enumerate}
+\end{exercise}
