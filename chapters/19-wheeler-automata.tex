@@ -14,6 +14,93 @@ Burrows--Wheeler transform and modern compressed indexes.
 
 
 % ================================================================
+\subsection{The Burrows--Wheeler transform on a string}
+\label{sub:bwt-banana}
+% ================================================================
+
+Start with \texttt{banana} and append a unique end marker
+$\texttt{\$}<\texttt{a}<\texttt{b}<\texttt{n}$.  Sort the suffixes of
+\texttt{banana\$}.  Now imagine continuing each suffix cyclically from
+the beginning of the string until the row has seven characters.
+For example, the suffix \texttt{ana\$} at position $4$ becomes the
+rotation \texttt{ana\$ban}.  The order of the rows stays the same:
+when two suffixes first differ, including at the end marker, that
+comparison also decides the order of the rotations.
+
+\begin{definition}[Burrows--Wheeler transform]
+\label{def:bwt}
+For a text $S[1..n]$ ending in a unique smallest symbol, let
+$\mathrm{SA}[i]$ be the starting position of the $i$th suffix in
+lexicographic order.  The Burrows--Wheeler transform is the string
+$L[1..n]$ defined by
+\[
+  L[i] =
+  \begin{cases}
+    S[\mathrm{SA}[i]-1], & \mathrm{SA}[i]>1,\\
+    S[n], & \mathrm{SA}[i]=1.
+  \end{cases}
+\]
+Equivalently, $L$ is the last column of the sorted rotation matrix.
+\end{definition}
+
+Read each row as a pair: the suffix tells us what comes next, and the
+last column tells us which character immediately preceded it in the
+cyclic text.  In \Cref{fig:bwt-banana}, row $3$ starts at position $4$.
+Its preceding character is $S[3]=\texttt{n}$, exactly the last
+character of the rotation.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small, x=1cm, y=0.42cm]
+  \fill[accent!10, rounded corners=2pt] (5.62,-7.5) rectangle (6.38,-0.53);
+  \draw[gray!60] (0,-0.49) -- (6.4,-0.49);
+  \foreach \x/\heading in {0.3/Row,1.15/SA,2.55/Suffix,4.3/Rotation,6/$L$}
+    \node[font=\small\sffamily\bfseries] at (\x,0) {\heading};
+  \foreach \row/\start/\suffix/\rotation/\last in {
+    1/7/{\$}/{\$banana}/a,
+    2/6/{a\$}/{a\$banan}/n,
+    3/4/{ana\$}/{ana\$ban}/n,
+    4/2/{anana\$}/{anana\$b}/b,
+    5/1/{banana\$}/{banana\$}/{\$},
+    6/5/{na\$}/{na\$bana}/a,
+    7/3/{nana\$}/{nana\$ba}/a} {
+    \node at (0.3,-\row) {\row};
+    \node at (1.15,-\row) {\start};
+    \node[font=\small\ttfamily, anchor=west] at (1.9,-\row) {\suffix};
+    \node[font=\small\ttfamily, anchor=west] at (3.7,-\row) {\rotation};
+    \node[font=\small\ttfamily\bfseries, text=accent] at (6,-\row) {\last};
+  }
+  \draw[violet!75!black, thick, rounded corners=2pt]
+    (1.89,-4.43) rectangle (3.24,-2.56);
+\end{tikzpicture}
+\caption{The suffix array and sorted rotations of \texttt{banana\$}.
+  The green column reads \texttt{annb\$aa}.  The violet box marks the
+  two suffixes beginning with \texttt{ana}.}
+\label{fig:bwt-banana}
+\end{figure}
+
+The transformed string still has seven symbols.  Reordering places
+similar contexts near each other, which can gather their preceding
+characters into runs such as \texttt{nn} and \texttt{aa}.  A subsequent
+encoding can exploit those runs.
+
+\paragraph{Why order matters for search.}
+All suffixes starting with \texttt{ana} form the interval $[3,4]$.
+To see how the last column helps find it, start with \texttt{a},
+whose rows are $[2,4]$.  In that interval, $L$ has two
+\texttt{n}'s, at rows $2$ and $3$.  Prepending \texttt{n} moves them
+to rows $6$ and $7$, the two suffixes starting with \texttt{na}.
+Both of those rows have an \texttt{a} in $L$.  Prepending it moves
+them to rows $3$ and $4$, the desired interval.
+
+The move works because among rows with the same preceding character,
+putting that character in front preserves their relative order.
+This is why counting occurrences of a character in the last column
+lets a compressed index update a whole interval, one character at a
+time from right to left.  The same order-preservation principle will
+reappear in the second Wheeler rule.
+
+% ================================================================
 \subsection{Co-lexicographic order}
 \label{sub:colex-order}
 % ================================================================
@@ -29,9 +116,9 @@ where $\alpha^R$ is the reversal of $\alpha$.
 
 For example, over $a<b$,
 \[
-  abb <_{\mathrm{colex}} aba
+  aba <_{\mathrm{colex}} abb
 \]
-because the reversed strings are $bba$ and $aba$, and $aba$ comes first in
+because the reversed strings are $aba$ and $bba$, and $aba$ comes first in
 ordinary lexicographic order.  The last characters dominate the comparison.
 
 \aside{The Burrows--Wheeler transform sorts cyclic rotations, which is another
@@ -207,8 +294,8 @@ For a string $\alpha$, let
 
 \begin{lemma}[Interval property]
 \label{lem:wheeler-interval-property}
-If $A$ is a Wheeler NFA, then $I_\alpha$ is convex in the Wheeler order for
-every prefix $\alpha$ of a string accepted by $A$.
+If $A$ is a Wheeler NFA in which every state is reachable from $s$, then
+$I_\alpha$ is convex in the Wheeler order for every string $\alpha$.
 \end{lemma}
 
 Intuitively, all paths with the same label end in a contiguous block of
@@ -233,9 +320,26 @@ are adjacent in the Wheeler order.  So the set is stored as one interval
 $[q_2,q_3]$, not as an arbitrary subset.
 \end{example}
 
-\aside{This is the automata version of the FM-index invariant: all suffix-array
-rows matching a pattern prefix occupy one contiguous interval.}
+\begin{formaldetails}[Why a transition preserves intervals]
+Start with $I_\varepsilon=\{s\}$.  Suppose $I_\alpha$ is an interval,
+and consider two distinct destinations $p\prec r$ in $I_{\alpha c}$.
+Choose edges $x\xrightarrow{c}p$ and $y\xrightarrow{c}r$ with
+$x,y\in I_\alpha$.  Any state $q$ strictly between $p$ and $r$ has
+an incoming edge because it is reachable and differs from $s$.
+That edge must have label $c$: the first Wheeler rule places
+destinations of smaller labels before $p$ and those of larger labels
+after $r$.  Write the edge as $z\xrightarrow{c}q$.
+The second rule excludes $z\prec x$ and $y\prec z$, since those
+orders would force $q\preceq p$ or $r\preceq q$.  Thus $z$ lies
+between $x$ and $y$ in $I_\alpha$, so $q\in I_{\alpha c}$.
+This proves the induction step.  Empty and singleton destination
+sets are convex directly.
+\end{formaldetails}
 
+Unreachable states can be removed before applying the lemma.  The
+resulting order still satisfies the Wheeler rules and all accepted
+strings are preserved.  Compare the contiguous state interval above
+with the contiguous suffix rows in \Cref{fig:bwt-banana}.
 
 % ================================================================
 \subsection{Determinization by intervals}
