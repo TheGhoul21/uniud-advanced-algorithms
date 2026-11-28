@@ -4,7 +4,70 @@
     "href": "notes.html",
     "title": "Lecture Notes",
     "section": "",
-    "text": "String Matching\n    Naive\n    KMP\n    ↳ visualizer\n    Z-Algorithm\n    Boyer-Moore\n    Suffix Structures\n    Comparison\n    Keyword Tree\n    \n    Lecture Notes\n  \n\n  \n    \n      Lecture Notes\n      /\n      main.pdf\n      Open in system reader"
+    "text": "String Matching\n    Naive\n    KMP\n    ↳ visualizer\n    Z-Algorithm\n    Boyer-Moore\n    Suffix Structures\n    Comparison\n    Keyword Tree\n    Rabin-Karp\n    Shift-And\n    \n    Advanced Topics\n    Landau-Vishkin\n    Randomized Intro\n    RandQS\n    \n    Lecture Notes\n  \n\n  \n    \n      Lecture Notes\n      /\n      main.pdf\n      Open in system reader"
+  },
+  {
+    "objectID": "notebooks/12-randqs.html",
+    "href": "notebooks/12-randqs.html",
+    "title": "Randomized Quicksort (RandQS)",
+    "section": "",
+    "text": "AA-VIZ\n  /"
+  },
+  {
+    "objectID": "notebooks/12-randqs.html#algorithm-overview",
+    "href": "notebooks/12-randqs.html#algorithm-overview",
+    "title": "Randomized Quicksort (RandQS)",
+    "section": "Algorithm Overview",
+    "text": "Algorithm Overview\nRandomized Quicksort:\n\nChoose a random element as the pivot\nPartition: elements &lt; pivot go left, elements &gt; pivot go right\nRecurse on left and right subarrays\n\nKey property: Each element is equally likely to be chosen as pivot, breaking adversarial input patterns. Expected time: \\(O(n \\log n)\\)."
+  },
+  {
+    "objectID": "notebooks/12-randqs.html#step-by-step-partitioning",
+    "href": "notebooks/12-randqs.html#step-by-step-partitioning",
+    "title": "Randomized Quicksort (RandQS)",
+    "section": "Step-by-Step Partitioning",
+    "text": "Step-by-Step Partitioning\nWatch a complete quicksort trace on your input. Each step shows the current subarray being partitioned and where the chosen pivot ends up.\n\nviewof arr_randqs = Inputs.text({label: \"Array (space-separated):\", value: \"5 2 8 1 9 3\", width: 400})\nviewof step_randqs = Inputs.range([0, 10], {step: 1, value: 0, label: \"Step:\"})"
+  },
+  {
+    "objectID": "notebooks/12-randqs.html#recursion-tree-structure",
+    "href": "notebooks/12-randqs.html#recursion-tree-structure",
+    "title": "Randomized Quicksort (RandQS)",
+    "section": "Recursion Tree Structure",
+    "text": "Recursion Tree Structure\nThe efficiency of quicksort depends on pivot balance. Randomization ensures pivots are not consistently bad — on average, you get a balanced tree with depth \\(O(\\log n)\\) and total time \\(O(n \\log n)\\).\n\nviewof n_tree = Inputs.range([4, 12], {step: 1, value: 8, label: \"Array size n:\"})"
+  },
+  {
+    "objectID": "notebooks/12-randqs.html#analysis",
+    "href": "notebooks/12-randqs.html#analysis",
+    "title": "Randomized Quicksort (RandQS)",
+    "section": "Analysis",
+    "text": "Analysis\n\nDeterministic worst-case (always choose first element): \\(O(n^2)\\) on sorted input\nRandomized expected: \\(O(n \\log n)\\) for any input — the randomness is in the algorithm, not the input\nHigh-probability bound: With overwhelming probability (over the randomness), quicksort runs in \\(O(n \\log n)\\) time on any input\n\nThis is the power of randomization: trading worst-case guarantee for expected-time guarantee."
+  },
+  {
+    "objectID": "notebooks/10-landau-vishkin.html",
+    "href": "notebooks/10-landau-vishkin.html",
+    "title": "Landau-Vishkin Algorithm",
+    "section": "",
+    "text": "AA-VIZ\n  /"
+  },
+  {
+    "objectID": "notebooks/10-landau-vishkin.html#edit-distance-via-dynamic-programming",
+    "href": "notebooks/10-landau-vishkin.html#edit-distance-via-dynamic-programming",
+    "title": "Landau-Vishkin Algorithm",
+    "section": "Edit Distance via Dynamic Programming",
+    "text": "Edit Distance via Dynamic Programming\nThe classic \\(O(nm)\\) approach: fill the DP table \\(A[i,j]\\) = minimum edit distance between \\(P[0..i-1]\\) and any suffix of \\(T[0..j-1]\\). We are looking for any column where \\(A[n, j] \\le k\\).\n\nviewof T_lv = Inputs.text({label: \"T:\", value: \"acgtacgtac\", width: 400})\nviewof P_lv = Inputs.text({label: \"P:\", value: \"cgtac\", width: 400})\nviewof k_lv = Inputs.range([0, 3], {step: 1, value: 1, label: \"k (max errors):\"})"
+  },
+  {
+    "objectID": "notebooks/10-landau-vishkin.html#diagonal-reformulation",
+    "href": "notebooks/10-landau-vishkin.html#diagonal-reformulation",
+    "title": "Landau-Vishkin Algorithm",
+    "section": "Diagonal Reformulation",
+    "text": "Diagonal Reformulation\nLandau-Vishkin rewrites the DP table diagonally: diagonal \\(d = j - i\\) contains all cells \\((i, j)\\) where the difference between position in \\(P\\) and position in \\(T\\) is constant.\nKey insight: we only need to track the reach of each diagonal — how far down it extends before exceeding error threshold \\(k\\). This thin band (width \\(\\approx 2k\\)) means we process far fewer cells than the full \\(O(nm)\\) table."
+  },
+  {
+    "objectID": "notebooks/10-landau-vishkin.html#key-optimization-lce-via-suffix-tree-and-lca",
+    "href": "notebooks/10-landau-vishkin.html#key-optimization-lce-via-suffix-tree-and-lca",
+    "title": "Landau-Vishkin Algorithm",
+    "section": "Key Optimization: LCE via Suffix Tree and LCA",
+    "text": "Key Optimization: LCE via Suffix Tree and LCA\nOnce you’ve computed the DP band, the algorithm uses Longest Common Extension (LCE) queries to jump along matching characters in \\(O(1)\\) time per query. Combined with LCA preprocessing on the suffix tree, this brings the total time down to \\(O(k(n+m))\\) — linear when \\(k\\) is constant."
   },
   {
     "objectID": "notebooks/08-rabin-karp.html",
@@ -88,7 +151,7 @@
     "href": "index.html",
     "title": "Advanced Algorithms",
     "section": "",
-    "text": "AA-VIZ\n  /\n  Interactive Companions\n\n\n\n\n  Università degli Studi di Udine · A.A. 2025–2026\n  Advanced Algorithms\n  \n    Interactive visualizations for the course lecture notes. Step through classic\n    algorithms with custom inputs — all running directly in your browser.\n  \n\n\n\n\n\n  \n  \n    String Matching\n    Naive\n    KMP\n    ↳ visualizer\n    Z-Algorithm\n    Boyer-Moore\n    Suffix Structures\n    Comparison\n    Keyword Tree\n    Rabin-Karp\n    Shift-And\n  \n\n  \n  \n    Chapter 1 — String Matching\n    \n\n      \n        01\n        Naive String Matching\n        Step through every alignment of pattern P against text T\n      \n\n      \n        02\n        KMP\n        Failure function (sp values) and search with fallback arrows\n        Standalone visualizer\n      \n\n      \n        03\n        Z-Algorithm\n        Z-array computation with Z-box reuse\n      \n\n      \n        04\n        Boyer-Moore\n        Right-to-left scanning with the bad character rule\n      \n\n      \n        05\n        Suffix Trie & Suffix Tree\n        Build and visualize suffix structures interactively\n      \n\n      \n        06\n        Algorithm Comparison\n        Side-by-side character comparison counts across algorithms\n      \n\n      \n        07\n        Keyword Tree\n        Multiple pattern matching: tree builder and search visualization\n      \n\n      \n        08\n        Rabin-Karp\n        Rolling hash fingerprinting: watch hash collisions and spurious hits in action\n      \n\n      \n        09\n        Shift-And\n        Bit-parallel matching: alphabet masks, DP matrix, and bit-vector operations\n      \n\n    \n\n    \n    \n      Lecture Notes\n      \n        PDF\n        Full Course Notes\n        Browse the complete lecture notes with an in-browser PDF reader\n      \n    \n\n  \n\n\n\n\n\n  \n    9 notebooks\n    Chapter 1 — String Matching\n  \n  All interactive · runs in-browser"
+    "text": "AA-VIZ\n  /\n  Interactive Companions\n\n\n\n\n  Università degli Studi di Udine · A.A. 2025–2026\n  Advanced Algorithms\n  \n    Interactive visualizations for the course lecture notes. Step through classic\n    algorithms with custom inputs — all running directly in your browser.\n  \n\n\n\n\n\n  \n  \n    String Matching\n    Naive\n    KMP\n    ↳ visualizer\n    Z-Algorithm\n    Boyer-Moore\n    Suffix Structures\n    Comparison\n    Keyword Tree\n    Rabin-Karp\n    Shift-And\n    \n    Advanced Topics\n    Landau-Vishkin\n    Randomized Intro\n    RandQS\n    Min-Cut & BPP\n  \n\n  \n  \n    Chapter 1 — String Matching\n    \n\n      \n        01\n        Naive String Matching\n        Step through every alignment of pattern P against text T\n      \n\n      \n        02\n        KMP\n        Failure function (sp values) and search with fallback arrows\n        Standalone visualizer\n      \n\n      \n        03\n        Z-Algorithm\n        Z-array computation with Z-box reuse\n      \n\n      \n        04\n        Boyer-Moore\n        Right-to-left scanning with the bad character rule\n      \n\n      \n        05\n        Suffix Trie & Suffix Tree\n        Build and visualize suffix structures interactively\n      \n\n      \n        06\n        Algorithm Comparison\n        Side-by-side character comparison counts across algorithms\n      \n\n      \n        07\n        Keyword Tree\n        Multiple pattern matching: tree builder and search visualization\n      \n\n      \n        08\n        Rabin-Karp\n        Rolling hash fingerprinting: watch hash collisions and spurious hits in action\n      \n\n      \n        09\n        Shift-And\n        Bit-parallel matching: alphabet masks, DP matrix, and bit-vector operations\n      \n\n    \n\n    \n    \n      Advanced Topics\n      \n\n        \n          10\n          Landau-Vishkin\n          Approximate matching with diagonal DP reformulation and LCA optimization\n        \n\n        \n          11\n          Randomized Algorithms\n          How randomization breaks worst-case inputs and guarantees expected time\n        \n\n        \n          12\n          Randomized Quicksort\n          Step-by-step partitioning and recursion tree with random pivot selection\n        \n\n        \n          13\n          Min-Cut & BPP\n          Karger's contraction algorithm, Monte Carlo amplification, and Binary Planar Partition\n        \n\n      \n    \n\n    \n    \n      Lecture Notes\n      \n        PDF\n        Full Course Notes\n        Browse the complete lecture notes with an in-browser PDF reader\n      \n    \n\n  \n\n\n\n\n\n  \n    13 notebooks\n    String Matching + Advanced Topics\n  \n  All interactive · runs in-browser"
   },
   {
     "objectID": "notebooks/01-string-matching.html",
@@ -243,5 +306,75 @@
     "title": "Shift-And Algorithm",
     "section": "Comparison count",
     "text": "Comparison count\nHow many bit-level operations does the Shift-And algorithm need? Each text position requires exactly one shift, one OR, and one AND — all on a single machine word. Move the slider to see the total count grow linearly with \\(|T|\\)."
+  },
+  {
+    "objectID": "notebooks/11-randomized-intro.html",
+    "href": "notebooks/11-randomized-intro.html",
+    "title": "Randomized Algorithms",
+    "section": "",
+    "text": "AA-VIZ\n  /"
+  },
+  {
+    "objectID": "notebooks/11-randomized-intro.html#quicksort-with-fixed-vs.-random-pivots",
+    "href": "notebooks/11-randomized-intro.html#quicksort-with-fixed-vs.-random-pivots",
+    "title": "Randomized Algorithms",
+    "section": "Quicksort with Fixed vs. Random Pivots",
+    "text": "Quicksort with Fixed vs. Random Pivots\nDeterministic quicksort can be slow if the pivot is poorly chosen (e.g., always first element on sorted input). For example, if you consistently pick the first element as the pivot in a nearly-sorted array, each partition step removes only one element, leading to \\(O(n^2)\\) time.\nRandomized quicksort chooses pivots randomly, guaranteeing \\(O(n \\log n)\\) expected time with high probability — independent of input structure. The randomness eliminates the adversarial input problem.\n\nviewof arr_size_intro = Inputs.range([4, 15], {step: 1, value: 8, label: \"Array size:\"})"
+  },
+  {
+    "objectID": "notebooks/11-randomized-intro.html#distribution-of-running-times",
+    "href": "notebooks/11-randomized-intro.html#distribution-of-running-times",
+    "title": "Randomized Algorithms",
+    "section": "Distribution of Running Times",
+    "text": "Distribution of Running Times\nRun the same algorithm many times to see the variance in behavior. Randomized algorithms give us high-probability guarantees: with overwhelming probability, the running time stays close to the expected value. Notice how random pivots show tighter clustering around a lower mean, while fixed pivots can spike unpredictably."
+  },
+  {
+    "objectID": "notebooks/11-randomized-intro.html#key-insight",
+    "href": "notebooks/11-randomized-intro.html#key-insight",
+    "title": "Randomized Algorithms",
+    "section": "Key Insight",
+    "text": "Key Insight\nRandomization is a design tool for breaking worst-case inputs. The cost is slight: we accept that the algorithm may be slower on some runs, but we gain a guarantee that those bad runs are rare. The expected value is often better than the worst-case deterministic bound."
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html",
+    "href": "notebooks/13-min-cut.html",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "",
+    "text": "AA-VIZ\n  /"
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html#kargers-algorithm-edge-contraction",
+    "href": "notebooks/13-min-cut.html#kargers-algorithm-edge-contraction",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "Karger’s Algorithm: Edge Contraction",
+    "text": "Karger’s Algorithm: Edge Contraction\nKarger’s algorithm finds a minimum cut by repeatedly contracting a random edge. When only two super-nodes remain, the edges between them form a cut of the original graph.\nKey insight: A minimum cut of size \\(k\\) survives as long as we never contract one of its \\(k\\) edges. The probability of success is \\(\\ge 2/m^2\\)."
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html#step-by-step-contraction",
+    "href": "notebooks/13-min-cut.html#step-by-step-contraction",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "Step-by-Step Contraction",
+    "text": "Step-by-Step Contraction\nWatch Karger’s algorithm contract a graph one step at a time. Each step merges two nodes into a super-node.\n\nviewof graph_type = Inputs.select([\"Two cliques (min-cut=1)\", \"Cycle (min-cut=2)\", \"Complete K4 (min-cut=3)\"], {label: \"Graph:\"})\nviewof step_karger = Inputs.range([0, 10], {step: 1, value: 0, label: \"Step:\"})\nviewof reseed = Inputs.button(\"Re-run (new random seed)\")"
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html#success-rate-over-many-runs",
+    "href": "notebooks/13-min-cut.html#success-rate-over-many-runs",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "Success Rate over Many Runs",
+    "text": "Success Rate over Many Runs\nRun Karger’s algorithm many times on the same graph and see how often it finds the true minimum cut.\n\nviewof n_runs_hist = Inputs.range([10, 200], {step: 10, value: 50, label: \"Number of runs:\"})\nviewof graph_type_hist = Inputs.select([\"Two cliques (min-cut=1)\", \"Cycle (min-cut=2)\", \"Complete K4 (min-cut=3)\"], {label: \"Graph:\"})"
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html#monte-carlo-amplification",
+    "href": "notebooks/13-min-cut.html#monte-carlo-amplification",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "Monte Carlo Amplification",
+    "text": "Monte Carlo Amplification\nRun Karger’s algorithm \\(h\\) times, return the best result. As \\(h\\) grows, the failure probability drops toward zero.\nThe failure probability after \\(h\\) runs is: \\[\\left(1 - \\frac{2}{m^2}\\right)^h \\approx e^{-2h/m^2}\\]\nChoosing \\(h = m^2/2\\) gives failure probability \\(&lt; 1/e\\).\n\nviewof m_amp = Inputs.range([3, 12], {step: 1, value: 6, label: \"Number of vertices m:\"})"
+  },
+  {
+    "objectID": "notebooks/13-min-cut.html#key-takeaways",
+    "href": "notebooks/13-min-cut.html#key-takeaways",
+    "title": "Min-Cut and Binary Planar Partition",
+    "section": "Key Takeaways",
+    "text": "Key Takeaways\nMin-Cut via Karger’s algorithm:\n\nA single contraction run succeeds with probability \\(\\ge 2/m^2 = \\binom{m}{2}^{-1}\\)\nThe analysis uses the chain rule: each step’s probability is conditioned on all previous steps not hitting the cut\nAmplify by running \\(h = m^2/2\\) times: failure probability drops below \\(1/e\\)\nThis is the Monte Carlo trade-off: more computation → lower error probability\n\nThe general pattern (Monte Carlo amplification): \\[\\Pr[\\text{all } h \\text{ runs fail}] \\le \\left(1 - p\\right)^h\\] where \\(p\\) is the single-run success probability. Choose \\(h = O(1/p)\\) for constant failure probability."
   }
 ]
